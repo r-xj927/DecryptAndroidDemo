@@ -1,11 +1,11 @@
 {
-    "name": "日志解密助手",
-    "short_name": "日志解密助手",
+    "name": "极光百宝箱",
+    "short_name": "极光百宝箱",
     "start_url": ".",
     "display": "standalone",
     "background_color": "#6366F1",
     "theme_color": "#6366F1",
-    "description": "加密日志一键解密，本地处理更安全",
+    "description": "加密日志解密与实用工具箱，本地处理更安全",
     "orientation": "portrait-primary",
     "prefer_related_applications": false,
     "icons": [
