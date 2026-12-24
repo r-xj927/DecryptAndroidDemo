@@ -1,7 +1,7 @@
 {
   "version": "3.6.5",
   "publishedAt": "2026-12-25",
-  "notes": "• 修复系统代理为「自动配置脚本（PAC）」时更新下载仍走直连的问题，现在会正确走 Clash/FlClash 等代理\\n• 更新下载进度下方显示当前线路（如 代理 127.0.0.1:7890 / 直连），方便确认代理是否生效",
+  "notes": "• 修复系统代理为「自动配置脚本（PAC）」时更新下载仍走直连的问题，现在会正确走 Clash/FlClash 等代理\n• 更新下载进度下方显示当前线路（如 代理 127.0.0.1:7890 / 直连），方便确认代理是否生效",
   "downloads": {
     "windows": {
       "url": "https://r-xj927.github.io/DecryptAndroidDemo/downloads/DecryptLog.exe",
