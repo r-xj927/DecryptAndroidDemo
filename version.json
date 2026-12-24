@@ -1,11 +1,21 @@
 {
-  "version": "3.6.2",
+  "version": "3.6.3",
   "publishedAt": "2026-12-24",
-  "notes": "• 界面整体改版：统一圆角 / 字号 / 间距设计令牌，按钮、芯片、弹窗与空状态组件重做，设置页与剪贴板页重新排版\n• 成就徽章改为可翻面的卡牌堆，支持左右滑动切换与双击翻面\n• 解密支持中途取消：立即停止并清理产物；产物先写临时目录再原子发布，不再残留半成品或旧目录里的僵尸文件\n• 大文件解密改用流式读取 ZIP，内存峰值明显降低；主页面会话与文件操作拆分重构\n• 桌宠与专注胶囊配色统一跟随主题令牌，暗色模式自动适配",
+  "notes": "• 设置页右侧改为整高玻璃面板，番茄钟、成就与徽章、关于等页面不再半截留白\n• 安装包支持文件级增量更新：后续版本只下载变化的文件，下载更快\n• 关于页与关闭确认弹窗布局优化，浅色主题描边更清晰",
   "downloads": {
     "windows": {
       "url": "https://r-xj927.github.io/DecryptAndroidDemo/downloads/DecryptLog.exe",
-      "sha256": "c17ec22cde7dd151cad2ff3744bea9bc26df4906e18f31d0f4e47687078bb44e"
+      "sha256": "b34dcdaf0d3ed271fb1d404d6bcf069a2eb6c716523271170adc98a009daf484",
+      "size": 25741591
+    }
+  },
+  "patches": {
+    "windows": {
+      "3.6.2": {
+        "url": "https://r-xj927.github.io/DecryptAndroidDemo/downloads/patches/DecryptLog-3.6.2-to-3.6.3.exe",
+        "sha256": "b0e91c5598736098a48bbf708777d2bff28f9cb995bc6672d11ca6c6ac5d467b",
+        "size": 6075796
+      }
     }
   }
 }
