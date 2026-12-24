@@ -1,12 +1,12 @@
 {
-  "version": "3.6.4",
+  "version": "3.6.5",
   "publishedAt": "2026-12-25",
-  "notes": "• 外观主题与主题色拆分为两张独立卡片，页面更清爽\n• 支持增量更新（自 3.6.4 起后续版本只下载变化的文件）",
+  "notes": "• 修复系统代理为「自动配置脚本（PAC）」时更新下载仍走直连的问题，现在会正确走 Clash/FlClash 等代理\\n• 更新下载进度下方显示当前线路（如 代理 127.0.0.1:7890 / 直连），方便确认代理是否生效",
   "downloads": {
     "windows": {
       "url": "https://r-xj927.github.io/DecryptAndroidDemo/downloads/DecryptLog.exe",
-      "sha256": "8a2fe6bcfba0adcdf64090625051f60e17d966e2bf97b4f9429694eb00180c79",
-      "size": 25738452
+      "sha256": "b3e863a78c2eb8c9f92db9cf2bcef3bc870a5d42a585bd8c6e91762dbae8f3c7",
+      "size": 25746948
     }
   },
   "patches": {
@@ -15,6 +15,11 @@
         "url": "https://r-xj927.github.io/DecryptAndroidDemo/downloads/patches/DecryptLog-3.6.3-to-3.6.4.exe",
         "sha256": "1ef9dfec6e9456c8df5710cbb443b6e331aec2ac4b1b81774f04a50a842f15bf",
         "size": 6075774
+      },
+      "3.6.4": {
+        "url": "https://r-xj927.github.io/DecryptAndroidDemo/downloads/patches/DecryptLog-3.6.4-to-3.6.5.exe",
+        "sha256": "1be3aff6b44865656b446c71fffb78d281d0223c4c76aa13906cde1c4d077fbc",
+        "size": 6077797
       }
     }
   }
