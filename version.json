@@ -8,14 +8,5 @@
       "sha256": "b34dcdaf0d3ed271fb1d404d6bcf069a2eb6c716523271170adc98a009daf484",
       "size": 25741591
     }
-  },
-  "patches": {
-    "windows": {
-      "3.6.2": {
-        "url": "https://r-xj927.github.io/DecryptAndroidDemo/downloads/patches/DecryptLog-3.6.2-to-3.6.3.exe",
-        "sha256": "b0e91c5598736098a48bbf708777d2bff28f9cb995bc6672d11ca6c6ac5d467b",
-        "size": 6075796
-      }
-    }
   }
 }
