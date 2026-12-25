@@ -1,12 +1,12 @@
 {
-  "version": "3.6.5",
+  "version": "3.6.6",
   "publishedAt": "2026-12-25",
-  "notes": "• 修复系统代理为「自动配置脚本（PAC）」时更新下载仍走直连的问题，现在会正确走 Clash/FlClash 等代理\n• 更新下载进度下方显示当前线路（如 代理 127.0.0.1:7890 / 直连），方便确认代理是否生效",
+  "notes": "• 优化空闲与静态待机时的 CPU 占用：主界面与桌面小组件不再常驻 60fps 空转，静置时 CPU 占用大幅下降\n• 精简内存占用：收紧图片缓存上限、解密时更早释放中间数据，降低解密后的内存水位\n• 桌面小精灵待机/打盹时自动降帧，说话、拖拽与动作时仍保持顺滑",
   "downloads": {
     "windows": {
       "url": "https://r-xj927.github.io/DecryptAndroidDemo/downloads/DecryptLog.exe",
-      "sha256": "b3e863a78c2eb8c9f92db9cf2bcef3bc870a5d42a585bd8c6e91762dbae8f3c7",
-      "size": 25746948
+      "sha256": "71699aff52fde6ab78ea09b2f546f504621cef9f58aacb0ce978502e5a932296",
+      "size": 25750253
     }
   },
   "patches": {
@@ -20,6 +20,11 @@
         "url": "https://r-xj927.github.io/DecryptAndroidDemo/downloads/patches/DecryptLog-3.6.4-to-3.6.5.exe",
         "sha256": "1be3aff6b44865656b446c71fffb78d281d0223c4c76aa13906cde1c4d077fbc",
         "size": 6077797
+      },
+      "3.6.5": {
+        "url": "https://r-xj927.github.io/DecryptAndroidDemo/downloads/patches/DecryptLog-3.6.5-to-3.6.6.exe",
+        "sha256": "51e9466ac8fcd44eeaf11dc9d24a3082b47d87d9ab9afbf052438bfa5d40b912",
+        "size": 6082199
       }
     }
   }
