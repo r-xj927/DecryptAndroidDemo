@@ -3,8 +3,16 @@
 DecryptLog（本地文件解密工具）的 Flutter Web 在线版，同时提供 Windows / macOS 桌面客户端下载。
 
 - 在线使用：<https://r-xj927.github.io/DecryptAndroidDemo/>
-- Windows 客户端：[downloads/DecryptLog.exe](downloads/DecryptLog.exe)（安装包，约 11 MB）
-- macOS 客户端：[downloads/DecryptLog.dmg](downloads/DecryptLog.dmg)（约 24.4 MB）
+- Windows 客户端：[GitHub Releases 最新版](https://github.com/r-xj927/DecryptAndroidDemo/releases/latest/download/DecryptLog.exe)（v3.6.7 起；旧版存档见 `downloads/`）
+- macOS 客户端：[GitHub Releases 最新版](https://github.com/r-xj927/DecryptAndroidDemo/releases/latest/download/DecryptLog.dmg)（v3.6.7 起，免费 ad-hoc 签名；首次打开若被 Gatekeeper 拦，在终端执行 `sudo xattr -dr com.apple.quarantine /Applications/DecryptLog.app`）
+
+**更新源分界（自 v3.6.7 起）**：桌面安装包与增量补丁改由 GitHub Releases 托管；
+Web 下载按钮固定指向 `releases/latest/download/`，3.6.7+ 客户端检查更新走
+`api.github.com/repos/r-xj927/DecryptAndroidDemo/releases/latest`。
+3.6.6 及之前的已发布客户端仍读本站 `version.json`，该文件由
+`scripts/sync-legacy-manifest.ps1` 自动桥接为 Releases 的旧格式投影，
+因此老版本无需更新代码即可无缝升级到 3.6.7+（下载的是 Releases 上的安装包，
+本站 `downloads/` 里的历史存档不再新增）。
 
 ## 这个仓库是什么
 
@@ -13,7 +21,8 @@ DecryptLog（本地文件解密工具）的 Flutter Web 在线版，同时提供
 | 路径           | 内容                                                                     |
 | ------------ | ---------------------------------------------------------------------- |
 | 根目录          | `flutter build web` 发布产物（index.html、main.dart.js、canvaskit/、assets/ 等） |
-| `downloads/` | 桌面客户端安装包，网页内「下载桌面客户端」按钮直接引用                                            |
+| `downloads/` | 3.6.6 及之前的旧版安装包与增量补丁（旧更新链路冻结存档），以及 Word→PDF 按需加载的完整 MiSans 字库 `downloads/fonts/` |
+| `version.json` | 旧版客户端（≤3.6.6）的更新清单，发布 3.6.7+ 时自动桥接为 GitHub Releases 的投影（安装包 URL 指向 Releases，文件本体不在本站） |
 
 源码另存于项目仓库，不随本仓库公开。
 
@@ -33,30 +42,44 @@ flutter build web --release --base-href=/DecryptAndroidDemo/ --no-web-resources-
 - 必须用 PowerShell：Git Bash 的 MSYS 路径转换会把 `/DecryptAndroidDemo/` 参数改坏  
   （非要用 Git Bash 的话得加 `MSYS_NO_PATHCONV=1`）
 
-构建后产物约 75 MB，其中 canvaskit 目录有约 24 MB 是本构建永不加载的变体  
-（skwasm / skwasm_heavy / wimp / webparagraph / *.symbols），部署脚本会自动剪枝，  
-剪枝后约 51 MB。
+构建后产物约 130 MB（其中约 68 MB 是 `downloads/` 下的桌面安装包与增量补丁，
+它们不参与首屏加载）。部署脚本会自动剪掉约 45 MB 本构建永不加载的内容：
+canvaskit 的 skwasm / skwasm_heavy / wimp / chromium / webparagraph / *.symbols
+（约 30 MB），以及 Web 端已改为按需拉取的 `assets/assets/fonts/full` 全字库（约 15 MB），
+剪枝后约 85 MB。
 
 ## 部署
 
 本地 `build/web/` 就绪后，运行项目脚本 `scripts/deploy-github-web.cmd`（双击即用）：  
-自动 clone 本仓库 → 剪枝 canvaskit → 全量替换根目录 → 恢复本 README → 提交推送 master。  
+自动 clone 本仓库 → 剪枝死重 → 替换产物但保留 `downloads/` 与 `version.json` 历史存档
+（只更新 `downloads/fonts/`）→ 恢复本 README → 提交推送 master。  
 GitHub Pages 约 1 分钟内生效。
+
+发布 3.6.7+ 桌面客户端有两种方式：
+
+- **全自动（推荐）**：同步四处版本号后打 `v3.6.7` tag 推送到 GitHub 私有源码仓库，
+  `.github/workflows/release.yml` 会并行在 `windows-latest` / `macos-latest` 构建
+  exe（含增量补丁）与 DMG，创建 Release、写 SHA-256 到 release notes，并自动把
+  最新 Release 投影到本站 `version.json`。macOS 配置 Apple 签名/公证 Secrets 后
+  可直接对外分发，否则仅 ad-hoc 签名（Gatekeeper 会拦）。
+- **本地手动**：`scripts/publish-release.ps1`（需要 `GH_TOKEN`），自动跑
+  `build_update_patch.py --no-publish` 生成增量包，创建 Release 并上传
+  exe / dmg / 增量包，最后调用 `scripts/sync-legacy-manifest.ps1` 桥接 `version.json`。
 
 ## 技术栈
 
-- Flutter 3.50.0 / Dart 3.14.0，当前版本 v3.6.6
+- Flutter 3.50.0 / Dart 3.14.0，当前版本 v3.6.7
 - 渲染器 CanvasKit（Skia 编译为 WebAssembly，自托管，全浏览器兼容）
 - 桌面客户端：Windows 用 Inno Setup 打包，macOS 发 DMG
 
 ## 离线可用（Service Worker）
 
 站点用自定义 `web/flutter_bootstrap.js` 把 Flutter loader 指向 `web/sw.js`。
-首次在线访问时会预缓存引擎、两套 CanvasKit、解密 Worker 及其依赖（未压缩约 16MB），
+首次在线访问时会预缓存引擎、CanvasKit、解密 Worker 及其依赖（未压缩约 16MB），
 之后断网也能打开页面并解密日志——私钥本就编译在 `main.dart.js` 里，解密不发任何网络请求。
 
 - 缓存版本取自构建注入的 `serviceWorkerVersion`，每次 build 自动失效旧缓存
-- 刻意不缓存 `downloads/`（34MB 安装包）与 `assets/NOTICES`
+- 刻意不缓存 `downloads/`（安装包、增量补丁与按需字库）与 `assets/NOTICES`
 - 占位符 `{{flutter_service_worker_version}}` 替换结果是「带引号的字符串 + 注释」，
   只能当表达式用，不能嵌进字符串字面量
 - `localhost` / `127.0.0.1` 的 debug dev server 不注册 SW（DDC 模块不在清单里，
