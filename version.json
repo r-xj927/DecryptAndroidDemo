@@ -1,31 +1,43 @@
 {
-  "version": "3.6.6",
-  "publishedAt": "2026-12-25",
-  "notes": "• 优化空闲与静态待机时的 CPU 占用：主界面与桌面小组件不再常驻 60fps 空转，静置时 CPU 占用大幅下降\n• 精简内存占用：收紧图片缓存上限、解密时更早释放中间数据，降低解密后的内存水位\n• 桌面小精灵待机/打盹时自动降帧，说话、拖拽与动作时仍保持顺滑",
-  "downloads": {
-    "windows": {
-      "url": "https://r-xj927.github.io/DecryptAndroidDemo/downloads/DecryptLog.exe",
-      "sha256": "71699aff52fde6ab78ea09b2f546f504621cef9f58aacb0ce978502e5a932296",
-      "size": 25750253
-    }
-  },
-  "patches": {
-    "windows": {
-      "3.6.3": {
-        "url": "https://r-xj927.github.io/DecryptAndroidDemo/downloads/patches/DecryptLog-3.6.3-to-3.6.4.exe",
-        "sha256": "1ef9dfec6e9456c8df5710cbb443b6e331aec2ac4b1b81774f04a50a842f15bf",
-        "size": 6075774
-      },
-      "3.6.4": {
-        "url": "https://r-xj927.github.io/DecryptAndroidDemo/downloads/patches/DecryptLog-3.6.4-to-3.6.5.exe",
-        "sha256": "1be3aff6b44865656b446c71fffb78d281d0223c4c76aa13906cde1c4d077fbc",
-        "size": 6077797
-      },
-      "3.6.5": {
-        "url": "https://r-xj927.github.io/DecryptAndroidDemo/downloads/patches/DecryptLog-3.6.5-to-3.6.6.exe",
-        "sha256": "51e9466ac8fcd44eeaf11dc9d24a3082b47d87d9ab9afbf052438bfa5d40b912",
-        "size": 6082199
-      }
-    }
-  }
+    "version":  "3.6.7",
+    "publishedAt":  "2026-12-27",
+    "notes":  "Release v3.6.7",
+    "downloads":  {
+                      "windows":  {
+                                      "url":  "https://github.com/r-xj927/DecryptAndroidDemo/releases/download/v3.6.7/DecryptLog.exe",
+                                      "sha256":  "73437ac4608850619fcd9a8ca9cf3659ae2512894e73ecc49668a0cb54b0576e",
+                                      "size":  26113942
+                                  },
+                      "macos":  {
+                                    "url":  "https://github.com/r-xj927/DecryptAndroidDemo/releases/download/v3.6.7/DecryptLog.dmg",
+                                    "sha256":  "8b60995f0f9a4668b4584e928bb607b106bd1a3603a7c1c722b4d2044349ba77",
+                                    "size":  57706178
+                                }
+                  },
+    "downloadUrl":  "https://github.com/r-xj927/DecryptAndroidDemo/releases/download/v3.6.7/DecryptLog.exe",
+    "sha256":  "73437ac4608850619fcd9a8ca9cf3659ae2512894e73ecc49668a0cb54b0576e",
+    "patches":  {
+                    "windows":  {
+                                    "3.6.3":  {
+                                                  "url":  "https://r-xj927.github.io/DecryptAndroidDemo/downloads/patches/DecryptLog-3.6.3-to-3.6.4.exe",
+                                                  "sha256":  "1ef9dfec6e9456c8df5710cbb443b6e331aec2ac4b1b81774f04a50a842f15bf",
+                                                  "size":  6075774
+                                              },
+                                    "3.6.4":  {
+                                                  "url":  "https://r-xj927.github.io/DecryptAndroidDemo/downloads/patches/DecryptLog-3.6.4-to-3.6.5.exe",
+                                                  "sha256":  "1be3aff6b44865656b446c71fffb78d281d0223c4c76aa13906cde1c4d077fbc",
+                                                  "size":  6077797
+                                              },
+                                    "3.6.5":  {
+                                                  "url":  "https://r-xj927.github.io/DecryptAndroidDemo/downloads/patches/DecryptLog-3.6.5-to-3.6.6.exe",
+                                                  "sha256":  "51e9466ac8fcd44eeaf11dc9d24a3082b47d87d9ab9afbf052438bfa5d40b912",
+                                                  "size":  6082199
+                                              },
+                                    "3.6.6":  {
+                                                  "url":  "https://github.com/r-xj927/DecryptAndroidDemo/releases/download/v3.6.7/DecryptLog-3.6.6-to-3.6.7.exe",
+                                                  "sha256":  "3166bd31f84589083ce2a27b7cf2a89692f9f30000b636c18a5015b770a42504",
+                                                  "size":  7082939
+                                              }
+                                }
+                }
 }
