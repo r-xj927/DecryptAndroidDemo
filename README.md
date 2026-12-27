@@ -43,12 +43,23 @@ flutter build web --release --base-href=/DecryptAndroidDemo/ --no-web-resources-
 - 必须用 PowerShell：Git Bash 的 MSYS 路径转换会把 `/DecryptAndroidDemo/` 参数改坏  
   （非要用 Git Bash 的话得加 `MSYS_NO_PATHCONV=1`）
 
-构建后产物约 81 MB（其中 `downloads/` 约 15 MB 为按需字库，不参与首屏加载）。
+构建后产物约 95 MB（其中 `downloads/` 约 15 MB、`fonts/fallback/` 约 13.6 MB 均为按需加载，不参与首屏）。
 部署脚本会自动剪掉约 39 MB 本构建永不加载的内容：
 canvaskit 的 skwasm / skwasm_heavy / wimp / webparagraph / *.symbols
 （约 24 MB），以及 Web 端已改为按需拉取的 `assets/assets/fonts/full` 全字库（约 15 MB），
-剪枝后线上站点约 42 MB（首屏实际下载量约 13 MB）。
+剪枝后线上站点约 56 MB（首屏实际下载量约 8 MB）。
 注意 `canvaskit/chromium/` 是 Chrome/Edge 默认加载的 CanvasKit 变体，不能剪（只保留 js/wasm）。
+
+### 分包与按需资源
+
+- `main.dart.js`（约 3.3 MB，gzip 约 0.99 MB）只含解密主流程与公共 UI；
+  工具箱、设置、剪贴板通过 `deferred import` 拆成 `main.dart.js_*.part.js`
+  （工具箱约 1.8 MB / gzip 0.57 MB），首次打开对应页面时才加载。
+- `fonts/fallback/` 托管了引擎缺字时回退的 Noto 分片（简体 / 繁体 / Emoji / 符号），
+  只有真正出现 MiSans 子集外的字符（如输入中文、日志里的生僻字/Emoji）才按需下载，
+  不再 404 刷控制台，也不进首屏。
+- `canvaskit/chromium/canvaskit.wasm` 是单个 Skia 引擎二进制（5.3 MB，gzip 2.1 MB），
+  由浏览器压缩传输；`assets/packages/pdfrx/assets/pdfium.wasm`（5.2 MB）只在 PDF 工具使用时加载。
 
 ## 部署
 

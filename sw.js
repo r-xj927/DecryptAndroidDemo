@@ -286,7 +286,12 @@ self.addEventListener('fetch', (event) => {
     }
 
     const cache = await caches.open(CACHE_NAME);
-    if (rel !== null && NETWORK_FIRST.has(rel)) {
+    // 延迟分包（main.dart.js_1.part.js 等）由 dart2js 生成、文件名不带内容哈希，
+    // 发布更新后必须拿到与新版 main.dart.js 匹配的分包，不能走缓存优先。
+    final isDeferredPart = rel != null &&
+        rel.startsWith('main.dart.js_') &&
+        rel.endsWith('.part.js');
+    if (rel !== null && (NETWORK_FIRST.has(rel) || isDeferredPart)) {
       return networkFirst(event, request, cache, rel);
     }
     return cacheFirst(event, request, cache, rel);
