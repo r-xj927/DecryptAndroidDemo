@@ -44,10 +44,11 @@ flutter build web --release --base-href=/DecryptAndroidDemo/ --no-web-resources-
   （非要用 Git Bash 的话得加 `MSYS_NO_PATHCONV=1`）
 
 构建后产物约 81 MB（其中 `downloads/` 约 15 MB 为按需字库，不参与首屏加载）。
-部署脚本会自动剪掉约 45 MB 本构建永不加载的内容：
-canvaskit 的 skwasm / skwasm_heavy / wimp / chromium / webparagraph / *.symbols
-（约 30 MB），以及 Web 端已改为按需拉取的 `assets/assets/fonts/full` 全字库（约 15 MB），
-剪枝后线上站点约 36 MB（首屏实际下载量约 13 MB）。
+部署脚本会自动剪掉约 39 MB 本构建永不加载的内容：
+canvaskit 的 skwasm / skwasm_heavy / wimp / webparagraph / *.symbols
+（约 24 MB），以及 Web 端已改为按需拉取的 `assets/assets/fonts/full` 全字库（约 15 MB），
+剪枝后线上站点约 42 MB（首屏实际下载量约 13 MB）。
+注意 `canvaskit/chromium/` 是 Chrome/Edge 默认加载的 CanvasKit 变体，不能剪（只保留 js/wasm）。
 
 ## 部署
 
