@@ -18,9 +18,23 @@
 // iOS Safari 不主动检查 SW 更新，这个死锁尤其顽固。
 //
 // 所以拆成三档：
-//   1. 入口文件（NETWORK_FIRST）：先取网络，超时才回落缓存；
+//   1. 入口/同代文件（STALE_WHILE_REVALIDATE）：有缓存就立刻返回缓存，
+//      同时在后台向网络校验并更新缓存，更新在「下一次刷新」生效；
+//      这样弱网下刷新不再等网络超时，也不会永远停留在旧版本；
 //   2. version.json：永不缓存，它就是「有没有新版本」的判据；
 //   3. 其余静态资源：缓存优先 + 后台更新（省流量、离线可用）。
+//
+// 为什么不再用「网络优先 + 2.5s 超时」：
+//   入口文件按 index → bootstrap → main.dart.js → CanvasKit 串行加载，
+//   弱网下每个都等满 2.5s 才回落缓存，一次刷新白白多等 7~10 秒，
+//   后台还会反复向 GitHub Pages 发校验请求抢带宽。
+//
+// 为什么安装阶段不再串行预缓存整个清单：
+//   清单约 5MB(gzip)，iOS Safari 在页面关闭/切后台时会中断安装，
+//   结果 Service Worker 永远装不上，每次刷新都退回全量网络下载。
+//   现在 install 立即完成并接管（skipWaiting + clients.claim），
+//   清单改由首帧后在后台并发预热（fetch 默认走 HTTP 缓存，不重复占带宽），
+//   旧版本缓存会在 activate 时迁移进新缓存，升级后首次刷新也不用重下。
 // ---------------------------------------------------------------------------
 //
 // 刻意不缓存：
@@ -40,10 +54,10 @@ const IS_DEV = /^(localhost|127\.0\.0\.1|\[::1\])$/.test(self.location.hostname)
 
 const asset = (path) => new URL(path, SCOPE).toString();
 
-// 入口文件：每次发布都可能变、且文件名不带哈希 → 必须网络优先。
-// 超时回落缓存是为了弱网/断网时仍能启动（离线解密是本应用的卖点）。
-const NETWORK_TIMEOUT_MS = 2500;
-const NETWORK_FIRST = new Set([
+// 入口/同代文件：文件名不带内容哈希，发布后需要更新缓存，
+// 但加载时一律先用缓存、后台再校验（stale-while-revalidate），
+// 下次刷新自然拿到新版本；跨版本更新由 sw.js 的版本号/缓存迁移兜底。
+const STALE_WHILE_REVALIDATE = new Set([
   '',                 // scope 根，即 index.html
   'index.html',
   'flutter_bootstrap.js',
@@ -77,7 +91,6 @@ const CANVASKIT_VARIANT = IS_BLINK
   : ['canvaskit/canvaskit.js', 'canvaskit/canvaskit.wasm'];
 
 const PRECACHE = [
-  '', // scope 根，即 index.html
   'index.html',
   'flutter_bootstrap.js',
   'flutter.js',
@@ -99,6 +112,9 @@ const PRECACHE = [
   // MiSans 子集（ASCII + 界面文案，两个字重合计约 560KB）
   'assets/assets/fonts/MiSans-Regular.ttf',
   'assets/assets/fonts/MiSans-Bold.ttf',
+  // Twemoji 不再随启动字体清单加载，首帧后 FontLoader 才拉取；
+  // 后台预热时补进离线缓存（通常直接命中 HTTP 缓存），断网也能显示 Emoji。
+  'assets/assets/fonts/Twemoji-Regular.ttf',
   // 首屏 MiSans 子集分片（400/700 两字重，合计约 43KB）+ 引擎兜底 Roboto 的本地镜像
   'fonts/misans-firstscreen.woff2',
   'fonts/misans-firstscreen-bold.woff2',
@@ -158,10 +174,6 @@ function store(event, cache, request, response, rel) {
   }
 }
 
-function delay(ms) {
-  return new Promise((resolve) => setTimeout(resolve, ms));
-}
-
 async function offlineFallback(cache, request) {
   if (isNavigation(request)) {
     const shell = await cache.match(asset('index.html'));
@@ -170,35 +182,21 @@ async function offlineFallback(cache, request) {
   return Response.error();
 }
 
-// 入口文件：网络优先，超时或断网回落缓存（保证离线仍可启动）。
-async function networkFirst(event, request, cache, rel) {
+// 入口/同代文件：缓存立即返回（刷新秒开），后台向网络校验并更新缓存；
+// 没有缓存时才等网络，断网回落到离线外壳。
+async function staleWhileRevalidate(event, request, cache, rel) {
   const cached = await lookup(cache, request);
-  if (isOffline() && cached) return cached;
-
   const network = fetch(request, { cache: 'no-cache' }).then((response) => {
     store(event, cache, request, response, rel);
     return response;
   });
-  // 超时后这条链会被丢弃，但缓存仍会补上，下次就是新的了。
   network.catch(() => {});
 
-  if (!cached) {
-    try {
-      return await network;
-    } catch (e) {
-      return offlineFallback(cache, request);
-    }
-  }
-
+  if (cached) return cached;
   try {
-    return await Promise.race([
-      network,
-      delay(NETWORK_TIMEOUT_MS).then(() => {
-        throw new Error('network timeout');
-      })
-    ]);
+    return await network;
   } catch (e) {
-    return cached;
+    return offlineFallback(cache, request);
   }
 }
 
@@ -220,27 +218,40 @@ async function cacheFirst(event, request, cache, rel) {
 }
 
 self.addEventListener('install', (event) => {
-  if (IS_DEV) {
-    event.waitUntil(self.skipWaiting());
+  // 不在 install 里串行下载 5MB 清单：页面关闭/切后台会中断安装，
+  // 导致 SW 一直装不上、每次刷新都全量联网。立即装好接管，预热放后台。
+  event.waitUntil(self.skipWaiting());
+});
+
+// 把上一代缓存里已有的资源搬到新缓存，避免发布新版本后首次刷新
+// 因为新缓存是空的而重新下载整套资源（入口文件之后会在后台校验更新）。
+async function migrateLegacyCaches(cache) {
+  let keys = [];
+  try {
+    keys = await caches.keys();
+  } catch (e) {
     return;
   }
-  event.waitUntil((async () => {
-    const cache = await caches.open(CACHE_NAME);
-    // 逐个 add：部署脚本剪枝后个别文件可能不存在，任一 404 不能拖垮整批。
-    // 不再强制 cache:'reload'：这些资源首屏刚下载过，直接复用 HTTP 缓存，
-    // 避免首次访问把 main.dart.js / CanvasKit wasm / 字库重复下载一遍
-    //（移动网络下会明显拖慢首屏）；入口文件本身走 networkFirst，不会读旧缓存。
-    // 串行写入也减少 iOS Safari 一次性并发 30 个请求的内存/连接压力。
-    for (const path of PRECACHE) {
-      try {
-        await cache.add(asset(path));
-      } catch (e) {
-        // 资源缺失或网络中断都忽略，离线时按需回源失败即可
+  const oldKeys = keys.filter((key) => key.startsWith(CACHE_PREFIX) && key !== CACHE_NAME);
+  for (const name of oldKeys) {
+    try {
+      const old = await caches.open(name);
+      const entries = await old.keys();
+      for (const req of entries) {
+        try {
+          if (await cache.match(req, { ignoreSearch: true })) continue;
+          const res = await old.match(req, { ignoreSearch: true });
+          if (res) await cache.put(req, res);
+        } catch (e) {
+          // 单条资源迁移失败不影响其余条目
+        }
       }
+    } catch (e) {
+      // 旧缓存打不开就跳过
     }
-    await self.skipWaiting();
-  })());
-});
+  }
+  await Promise.all(oldKeys.map((name) => caches.delete(name).catch(() => false)));
+}
 
 self.addEventListener('activate', (event) => {
   if (IS_DEV) {
@@ -255,13 +266,44 @@ self.addEventListener('activate', (event) => {
     return;
   }
   event.waitUntil((async () => {
-    const keys = await caches.keys();
-    await Promise.all(keys
-      .filter((key) => key.startsWith(CACHE_PREFIX) && key !== CACHE_NAME)
-      .map((key) => caches.delete(key)));
+    const cache = await caches.open(CACHE_NAME);
+    // 先接管页面，再迁移旧缓存，尽量缩短空白期
     await self.clients.claim();
+    await migrateLegacyCaches(cache);
   })());
 });
+
+let warmPromise = null;
+
+// 首帧后在后台把清单资源放进缓存；fetch 用默认 cache 模式，
+// 能直接复用浏览器 HTTP 缓存（刚下载过的资源不会重复走网络）。
+function warmCache() {
+  if (warmPromise) return warmPromise;
+  warmPromise = (async () => {
+    const cache = await caches.open(CACHE_NAME);
+    const queue = PRECACHE.slice();
+    const takeNext = () => queue.shift();
+    const worker = async () => {
+      while (true) {
+        const path = takeNext();
+        if (path === undefined) return;
+        const url = asset(path);
+        try {
+          if (await cache.match(url, { ignoreSearch: true })) continue;
+          const res = await fetch(url);
+          if (res && res.ok && res.type === 'basic') {
+            await cache.put(new Request(url), res);
+          }
+        } catch (e) {
+          // 单个资源缺失或断网都忽略，按需回源失败即可
+        }
+      }
+    };
+    // 3 路并发：比串行快，又不会像 30 路并发那样打满移动端连接
+    await Promise.all([worker(), worker(), worker()]);
+  })().catch(() => {});
+  return warmPromise;
+}
 
 self.addEventListener('fetch', (event) => {
   if (IS_DEV) return; // dev server：完全不接管请求
@@ -290,12 +332,13 @@ self.addEventListener('fetch', (event) => {
 
     const cache = await caches.open(CACHE_NAME);
     // 延迟分包（main.dart.js_1.part.js 等）由 dart2js 生成、文件名不带内容哈希，
-    // 发布更新后必须拿到与新版 main.dart.js 匹配的分包，不能走缓存优先。
+    // 发布更新后必须拿到与新版 main.dart.js 匹配的分包，同样后台校验更新。
     const isDeferredPart = rel !== null &&
         rel.startsWith('main.dart.js_') &&
         rel.endsWith('.part.js');
-    if (rel !== null && (NETWORK_FIRST.has(rel) || isDeferredPart)) {
-      return networkFirst(event, request, cache, rel);
+    if (isNavigation(request) ||
+        (rel !== null && (STALE_WHILE_REVALIDATE.has(rel) || isDeferredPart))) {
+      return staleWhileRevalidate(event, request, cache, rel);
     }
     return cacheFirst(event, request, cache, rel);
   })());
@@ -303,6 +346,10 @@ self.addEventListener('fetch', (event) => {
 
 // 页面可查询「离线资源是否就绪」（预留给低调的状态标记，不弹窗打扰）
 self.addEventListener('message', (event) => {
+  if (event.data === 'DECRYPT_WARM_CACHE') {
+    event.waitUntil(warmCache());
+    return;
+  }
   if (event.data !== 'DECRYPT_OFFLINE_READY') return;
   event.waitUntil(caches.open(CACHE_NAME)
     .then((cache) => cache.keys())

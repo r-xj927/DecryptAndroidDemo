@@ -88,9 +88,24 @@ GitHub Pages 约 1 分钟内生效。
 ## 离线可用（Service Worker）
 
 站点用自定义 `web/flutter_bootstrap.js` 把 Flutter loader 指向 `web/sw.js`。
-首次在线访问时会预缓存引擎、CanvasKit、解密 Worker 及其依赖（未压缩约 16MB），
-之后断网也能打开页面并解密日志——私钥本就编译在 `main.dart.js` 里，解密不发任何网络请求。
+首次在线访问时（iOS Safari 等非 Chromium 浏览器）首屏关键传输约 4.8MB（gzip）：
+`canvaskit/canvaskit.wasm` 2.95MB + `main.dart.js` 0.99MB + 字体约 0.76MB
+（`FontManifest` 只剩 MaterialIcons、MiSans、CupertinoIcons、Roboto）。
 
+瘦身记录：
+- 已移除 `tdesign_flutter` 依赖（仅用过 `TThemeData`，未用任何组件），
+  连带去掉 `FontManifest` 里未使用的 TIcons（约 280KB gz）和 TCloudNumber；
+- Twemoji 移出 `fonts:` 改为普通资源，由 `main.dart` 在首帧后用 `FontLoader`
+  异步注册（首帧后约 0.34MB gz，不阻塞首屏）；
+- Chromium 走 `canvaskit/chromium/` 变体可再少约 0.9MB。
+
+- SW 安装阶段不做网络预缓存（立即 `skipWaiting` + `clients.claim`），
+  首帧后在后台并发预热缓存（`DECRYPT_WARM_CACHE`，默认走 HTTP 缓存，不抢首屏带宽）
+- 入口/同代文件（`index.html`、`flutter_bootstrap.js`、`main.dart.js*`、CanvasKit 等）
+  走 **stale-while-revalidate**：刷新秒开缓存，后台校验更新，下次刷新生效；
+  避免弱网下「网络优先 + 超时回落」每次都白等数秒
+- 其余静态资源缓存优先 + 后台更新；新版 SW 接管时把旧缓存迁移进新缓存，
+  升级后首次刷新也不用整套重下
 - 缓存版本取自构建注入的 `serviceWorkerVersion`，每次 build 自动失效旧缓存
 - 刻意不缓存 `downloads/`（按需字库）与 `assets/NOTICES`
 - 占位符 `{{flutter_service_worker_version}}` 替换结果是「带引号的字符串 + 注释」，
