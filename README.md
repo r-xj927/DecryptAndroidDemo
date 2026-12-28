@@ -99,6 +99,33 @@ GitHub Pages 约 1 分钟内生效。
   异步注册（首帧后约 0.34MB gz，不阻塞首屏）；
 - Chromium 走 `canvaskit/chromium/` 变体可再少约 0.9MB。
 
+### 大文件分流（jsDelivr 镜像加速）
+
+GitHub Pages 走海外 Fastly 节点，国内直连常被限速到几十 KB/s（1MB 的
+`main.dart.js` 要一两分钟）。因此入口页（`index.html`、`flutter_bootstrap.js`，
+合计约 20KB）仍留在本站，`main.dart.js`、`canvaskit/`、`assets/` 与
+`fonts/fallback/` 改写到自己公开 Pages 仓库的 jsDelivr 镜像
+（`gh/r-xj927/DecryptAndroidDemo@master`，jsDelivr 自动回源 GitHub，无需额外上传）：
+
+- `web/flutter_bootstrap.js` 每次加载并发探测 4 个 jsDelivr 节点
+  （testingcf / gcore / fastly / originfastly），取最先响应的，通过
+  `entrypointBaseUrl`、`canvasKitBaseUrl`、`assetBase`、`fontFallbackBaseUrl`
+  注入；全部不可达（被墙/断网）时自动退回本站地址，不会白屏。
+  选中的节点存 `localStorage`（`decrypt_cdn_base_v1`），离线/探测超时时沿用，
+  配合 SW 缓存断网仍可启动。
+- `web/sw.js` 把任意 jsDelivr 节点上的仓库文件归一化为虚拟缓存键
+  （`https://decrypt-cdn.local/<相对路径>`），与本站资源共用
+  stale-while-revalidate / cache-first 策略；换节点不会重复缓存，离线都能命中。
+  预热消息会带上选中的节点，SW 首帧后按 3 路并发把清单（含延迟分包）拉进缓存。
+- jsDelivr 偶发 4xx/5xx（冷缓存回源失败、限流）或跨域失败时，SW 自动退回本站
+  同路径资源（GitHub Pages 上也有完整产物，只是慢），页面不会因此白屏。
+- jsDelivr 按 URL 缓存最长 12 小时：每次部署后由 `deploy-web.yml` 调
+  `purge.jsdelivr.net` 清掉关键文件（`main.dart.js*`、CanvasKit、字库等），
+  否则新版本 `main.dart.js` 会和本站新版入口错位。
+- 后续若迁到国内托管（OSS/COS/EdgeOne + 备案域名），把 `CDN_BASES` 与
+  `sw.js` 的 `CDN_REPO_PATH`/`isCdnHost` 去掉或改指新源即可整体切回。
+
+
 - SW 安装阶段不做网络预缓存（立即 `skipWaiting` + `clients.claim`），
   首帧后在后台并发预热缓存（`DECRYPT_WARM_CACHE`，默认走 HTTP 缓存，不抢首屏带宽）
 - 入口/同代文件（`index.html`、`flutter_bootstrap.js`、`main.dart.js*`、CanvasKit 等）

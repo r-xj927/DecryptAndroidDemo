@@ -10,7 +10,7 @@
 //   任何资源，装了 PWA 断网也打不开，本来也不该用。
 //
 // 注意 1：同 scope 只能有一个 Service Worker，index.html 里不要再 register。
-// 注意 2："249583852" /* Flutter's service worker is deprecated and will be removed in a future Flutter release. */ 替换结果是「带引号的字符串 + 行尾注释」，
+// 注意 2："2326429653" /* Flutter's service worker is deprecated and will be removed in a future Flutter release. */ 替换结果是「带引号的字符串 + 行尾注释」，
 //          只能当表达式使用，不能嵌进字符串字面量里（会生成非法 JS）。
 // 注意 3：flutter run -d chrome 跑的是 DDC 模块，走的不是 main.dart.js，
 //          预缓存清单会全部 404 且拦截会干扰热重载，因此 dev server 不注册 SW。
@@ -57,17 +57,90 @@ if (!window._flutter) {
 _flutter.buildConfig = {"engineRevision":"371f77202a73e8dff57a8b3bff75bca55c090aee","wasmHashes":{"chromium/canvaskit.wasm":"e269e717aad848981ed07db8573b4f7923ccd557d2e696f2944f541f4ff3df9f","webparagraph/canvaskit.wasm":"01f0337c620a2afe20b92578ab5ec8db8e5bb6eccdef751d30bac9d1d683988e","skwasm.wasm":"8cc8a3a92f5b3b82d3981b068f883cb76fc97b2fe50c0eb12b43515200460841","skwasm_heavy.wasm":"0827476759917a5c67cb54fdb7c625bba341fccfe7508258dfdce78f18ea905e","wimp.wasm":"f2850c8522fd07ea4406f698f85488aa6b0541cbf9a25e853a241e78ab8c8d1e","canvaskit.wasm":"f3c2ff164f324217ebe1d84900110e425c0195fc63f34e8b58de842a047e0c1c"},"builds":[{"compileTarget":"dart2js","renderer":"canvaskit","mainJsPath":"main.dart.js"},{}],"useLocalCanvasKit":true};
 
 (function () {
-  const swVersion = "249583852" /* Flutter's service worker is deprecated and will be removed in a future Flutter release. */;
+  const swVersion = "2326429653" /* Flutter's service worker is deprecated and will be removed in a future Flutter release. */;
   const isDev = /^(localhost|127\.0\.0\.1|\[::1\])$/.test(location.hostname);
+  // ── 大文件分流到 jsDelivr（GitHub Pages 国内直连被限速到几十 KB/s）──────────
+  // 入口页（index.html / flutter_bootstrap.js，合计约 20KB）仍留在本站，
+  // main.dart.js、canvaskit.wasm、assets/ 等大文件改写到自己公开 Pages 仓库的
+  // jsDelivr 镜像（jsDelivr 自动回源 GitHub，无需额外上传）。
+  // 每次加载并发探测几个 jsDelivr 节点，取最先响应的；全部不可达（被墙/断网）
+  // 或本地开发时自动退回本站地址，不会白屏。镜像列表与 sw.js 的 CDN_REPO_PATH
+  // 对应，改仓库名/分支时两边要同步。
+  const CDN_BASES = [
+    'https://testingcf.jsdelivr.net/gh/r-xj927/DecryptAndroidDemo@master/',
+    'https://gcore.jsdelivr.net/gh/r-xj927/DecryptAndroidDemo@master/',
+    'https://fastly.jsdelivr.net/gh/r-xj927/DecryptAndroidDemo@master/',
+    'https://originfastly.jsdelivr.net/gh/r-xj927/DecryptAndroidDemo@master/'
+  ];
+  let pickedCdnBase = null;
+  const probeCdn = () => new Promise((resolve) => {
+    let settled = false;
+    const finish = (base) => {
+      if (settled) return;
+      settled = true;
+      resolve(base);
+    };
+    // 4 秒内没有任何节点响应就退回本站，不让探测拖慢启动
+    const timer = setTimeout(() => finish(null), 4000);
+    for (const base of CDN_BASES) {
+      const probeUrl = new URL('version.json?probe=' + Date.now(), base).toString();
+      fetch(probeUrl, { mode: 'cors', cache: 'no-store' })
+        .then((res) => {
+          if (res.ok) {
+            clearTimeout(timer);
+            finish(base);
+          }
+        })
+        .catch(() => {});
+    }
+  });
   // CanvasKit 启动时会强制下载一份 Roboto 作为兜底字形，URL 由引擎的
   // fontFallbackBaseUrl（默认 https://fonts.gstatic.com/s/）+ 固定路径拼成。
   // 这里改指向随包落地的本地镜像 web/fonts/fallback/，彻底不出网；
   // 目录结构按引擎拼接的 `roboto/v32/xxx.woff2` 原样摆放。
-  const config = {
+  const localConfig = {
     fontFallbackBaseUrl: new URL('fonts/fallback/', document.baseURI).toString()
   };
+  const cdnConfig = (base) => ({
+    entrypointBaseUrl: base,
+    canvasKitBaseUrl: new URL('canvaskit/', base).toString(),
+    // 引擎取资源时按 assetBase + 'assets/' + 资源key 拼接，所以这里给仓库根
+    assetBase: base,
+    fontFallbackBaseUrl: new URL('fonts/fallback/', base).toString()
+  });
 
-  _flutter.loader.load({ config });
+  // 记住上次选中的节点：离线或探测全超时（弱网）时沿用，配合 SW 里按虚拟键
+  // 缓存的资源，断网也能从缓存启动，而不是退回迟迟拿不到的本站地址。
+  const CDN_STORE_KEY = 'decrypt_cdn_base_v1';
+  const loadStoredCdn = () => {
+    try {
+      const saved = window.localStorage.getItem(CDN_STORE_KEY);
+      return CDN_BASES.indexOf(saved) !== -1 ? saved : null;
+    } catch (e) {
+      return null;
+    }
+  };
+  const saveCdn = (base) => {
+    try {
+      window.localStorage.setItem(CDN_STORE_KEY, base);
+    } catch (e) {
+      // 隐私模式写不了就算了
+    }
+  };
+
+  (async () => {
+    let config = localConfig;
+    if (!isDev) {
+      pickedCdnBase = navigator.onLine === false ? null : await probeCdn();
+      if (pickedCdnBase) {
+        saveCdn(pickedCdnBase);
+      } else {
+        pickedCdnBase = loadStoredCdn();
+      }
+      if (pickedCdnBase) config = cdnConfig(pickedCdnBase);
+    }
+    _flutter.loader.load({ config });
+  })();
 
   if (isDev || !('serviceWorker' in navigator)) return;
 
@@ -75,6 +148,8 @@ _flutter.buildConfig = {"engineRevision":"371f77202a73e8dff57a8b3bff75bca55c090a
   // 否则新装好的 SW claim 页面时会白闪一次。
   const hadController = !!navigator.serviceWorker.controller;
   let reloading = false;
+  // 通知 SW 在后台预热离线缓存，并告知本次选中的 CDN 节点（没有则为 null，SW 按本站地址预热）
+  const warmMessage = () => ({ type: 'DECRYPT_WARM_CACHE', cdnBase: pickedCdnBase });
 
   // 新版 SW 接管时，如果它和「当前页面构建」不是同一代，说明用户看到的是
   // 缓存里的旧页面，自动重载一次让新版立即生效（页面本来就是新的则不重载，
@@ -84,7 +159,7 @@ _flutter.buildConfig = {"engineRevision":"371f77202a73e8dff57a8b3bff75bca55c090a
     // 新版 SW 接管后让它后台预热缓存（activate 已迁移旧缓存，这里补齐差异项）
     if (newController) {
       try {
-        newController.postMessage('DECRYPT_WARM_CACHE');
+        newController.postMessage(warmMessage());
       } catch (e) {
         // 忽略
       }
@@ -122,7 +197,10 @@ _flutter.buildConfig = {"engineRevision":"371f77202a73e8dff57a8b3bff75bca55c090a
     navigator.serviceWorker.register(swUrl, { updateViaCache: 'none' }).then((registration) => {
       const checkUpdate = () => {
         try {
-          registration.update();
+          // registration.update() 在断网时返回 rejected Promise（iOS Safari 会报
+          // Unhandled Promise Rejection），这里接住，静默等下次联网再查
+          const pending = registration.update();
+          if (pending && typeof pending.catch === 'function') pending.catch(() => {});
         } catch (e) {
           // 断网或浏览器不支持时静默失败，下次再说
         }
@@ -132,7 +210,7 @@ _flutter.buildConfig = {"engineRevision":"371f77202a73e8dff57a8b3bff75bca55c090a
       navigator.serviceWorker.ready.then(() => {
         try {
           const worker = registration.active || navigator.serviceWorker.controller;
-          if (worker) worker.postMessage('DECRYPT_WARM_CACHE');
+          if (worker) worker.postMessage(warmMessage());
         } catch (e) {
           // 忽略
         }

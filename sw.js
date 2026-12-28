@@ -95,6 +95,15 @@ const PRECACHE = [
   'flutter_bootstrap.js',
   'flutter.js',
   'main.dart.js',
+  // dart2js 延迟分包（工具箱 / 设置 / 剪贴板）：首帧后顺带预热，
+  // 之后打开工具箱不再等 1.8MB 的分包；个别分包不存在时 fetch 失败直接忽略。
+  'main.dart.js_1.part.js',
+  'main.dart.js_2.part.js',
+  'main.dart.js_3.part.js',
+  'main.dart.js_4.part.js',
+  'main.dart.js_5.part.js',
+  'main.dart.js_6.part.js',
+  'main.dart.js_7.part.js',
   'manifest.json',
   'favicon.png',
   'decrypt_worker.js',
@@ -133,6 +142,48 @@ function relPath(url) {
   return url.pathname.slice(SCOPE_PATH.length);
 }
 
+// ── 大文件分流（jsDelivr 镜像）──────────────────────────────────────────────
+// 入口页留本站，main.dart.js / canvaskit / assets 改写到自己 Pages 仓库的
+// jsDelivr 镜像（见 web/flutter_bootstrap.js 的 CDN_BASES）。这里把任意
+// jsDelivr 节点上的仓库文件都归一化成同一套相对路径，与本站文件共用缓存策略；
+// 具体用哪个节点由页面探测后通过消息告知，离线时无论页面走哪个节点都能命中缓存。
+const CDN_REPO_PATH = '/gh/r-xj927/DecryptAndroidDemo@master/';
+const META_CACHE = 'decrypt-meta';
+// 跨域资源统一用这个「虚拟源」作缓存键：页面每次探测到的 jsDelivr 节点可能不同，
+// 若按真实 URL 缓存会各存一份（重复下载、离线时换了节点就命中不了）。
+const CDN_CACHE_ORIGIN = 'https://decrypt-cdn.local/';
+const CDN_PATH_PREFIXES = ['assets/', 'canvaskit/', 'fonts/fallback/'];
+
+function cdnCacheKey(rel) {
+  return CDN_CACHE_ORIGIN + rel;
+}
+
+function isCdnHost(hostname) {
+  return hostname === 'jsdelivr.b-cdn.net' || hostname.endsWith('.jsdelivr.net');
+}
+
+function isCdnPath(path) {
+  return path === 'main.dart.js' ||
+    (path.startsWith('main.dart.js_') && path.endsWith('.part.js')) ||
+    CDN_PATH_PREFIXES.some((prefix) => path.startsWith(prefix));
+}
+
+function validCdnBase(base) {
+  if (typeof base !== 'string') return false;
+  try {
+    const u = new URL(base);
+    return u.protocol === 'https:' && isCdnHost(u.hostname) && u.pathname === CDN_REPO_PATH;
+  } catch (e) {
+    return false;
+  }
+}
+
+function cdnRelPath(url) {
+  if (!isCdnHost(url.hostname)) return null;
+  if (!url.pathname.startsWith(CDN_REPO_PATH)) return null;
+  return url.pathname.slice(CDN_REPO_PATH.length);
+}
+
 function isOffline() {
   try {
     return self.navigator && self.navigator.onLine === false;
@@ -147,22 +198,32 @@ function isNavigation(request) {
   return request.mode === 'navigate';
 }
 
-function cacheKeyFor(request, rel) {
+function cacheKeyFor(request, rel, isCdn) {
   if (isNavigation(request)) return new Request(asset('index.html'));
+  // 跨域（CDN）资源用归一化虚拟键，与节点域名无关；本站资源用归一化路径
+  if (isCdn && rel) return new Request(cdnCacheKey(rel));
   if (rel) return new Request(asset(rel));
   return new Request(request.url);
 }
 
-function lookup(cache, request) {
-  const key = isNavigation(request) ? asset('index.html') : request;
+function lookup(cache, request, rel, isCdn) {
+  let key = request;
+  if (isNavigation(request)) key = asset('index.html');
+  else if (isCdn && rel) key = cdnCacheKey(rel);
   return cache.match(key, { ignoreSearch: true });
 }
 
-function store(event, cache, request, response, rel) {
-  if (!response || !response.ok || response.type !== 'basic') return;
+function store(event, cache, request, response, rel, isCdn) {
+  if (!response || response.type === 'error') return;
+  if (isCdn) {
+    // CDN 响应：CORS 可读（type=cors, ok）或跨域脚本的 opaque（status=0）
+    if (response.type !== 'opaque' && !response.ok) return;
+  } else if (!response.ok || response.type !== 'basic') {
+    return;
+  }
   let key;
   try {
-    key = cacheKeyFor(request, rel);
+    key = cacheKeyFor(request, rel, isCdn);
   } catch (e) {
     return;
   }
@@ -184,10 +245,29 @@ async function offlineFallback(cache, request) {
 
 // 入口/同代文件：缓存立即返回（刷新秒开），后台向网络校验并更新缓存；
 // 没有缓存时才等网络，断网回落到离线外壳。
-async function staleWhileRevalidate(event, request, cache, rel) {
-  const cached = await lookup(cache, request);
-  const network = fetch(request, { cache: 'no-cache' }).then((response) => {
-    store(event, cache, request, response, rel);
+// CDN 请求：jsDelivr 偶发 4xx/5xx（冷缓存回源失败、限流等）或断网时，
+// 退回本站同路径资源（GitHub Pages 上也有完整产物，只是慢），保证页面不白屏。
+async function fetchCdnWithFallback(request, rel) {
+  try {
+    const response = await fetch(request);
+    if (response && (response.type === 'opaque' || response.ok)) return response;
+  } catch (e) {
+    // 网络/TLS 失败，走下方本站回落
+  }
+  if (!rel) return Response.error();
+  try {
+    return await fetch(asset(rel));
+  } catch (e) {
+    return Response.error();
+  }
+}
+
+async function staleWhileRevalidate(event, request, cache, rel, isCdn) {
+  const cached = await lookup(cache, request, rel, isCdn);
+  const network = (isCdn
+    ? fetchCdnWithFallback(request, rel)
+    : fetch(request, { cache: 'no-cache' })).then((response) => {
+    store(event, cache, request, response, rel, isCdn);
     return response;
   });
   network.catch(() => {});
@@ -201,10 +281,12 @@ async function staleWhileRevalidate(event, request, cache, rel) {
 }
 
 // 其余静态资源：缓存优先 + 后台更新（下一次访问即最新）。
-async function cacheFirst(event, request, cache, rel) {
-  const cached = await lookup(cache, request);
-  const network = fetch(request).then((response) => {
-    store(event, cache, request, response, rel);
+async function cacheFirst(event, request, cache, rel, isCdn) {
+  const cached = await lookup(cache, request, rel, isCdn);
+  const network = (isCdn
+    ? fetchCdnWithFallback(request, rel)
+    : fetch(request)).then((response) => {
+    store(event, cache, request, response, rel, isCdn);
     return response;
   });
   network.catch(() => {});
@@ -273,36 +355,96 @@ self.addEventListener('activate', (event) => {
   })());
 });
 
+let cdnBase = null;
 let warmPromise = null;
+let warmFor = null;
+
+// 页面探测到的 jsDelivr 节点记在独立小缓存里，SW 重启后预热仍知道去哪个节点拉资源
+async function loadCdnBase() {
+  if (cdnBase) return cdnBase;
+  try {
+    const meta = await caches.open(META_CACHE);
+    const res = await meta.match(asset('cdn_base'));
+    if (res) {
+      const text = (await res.text()).trim();
+      if (validCdnBase(text)) cdnBase = text;
+    }
+  } catch (e) {
+    // 读不到就按本站地址预热
+  }
+  return cdnBase;
+}
+
+async function applyCdnBase(base) {
+  if (!validCdnBase(base)) return;
+  cdnBase = base;
+  try {
+    const meta = await caches.open(META_CACHE);
+    await meta.put(asset('cdn_base'), new Response(base));
+  } catch (e) {
+    // 写失败不影响本次运行
+  }
+}
+
+function warmUrl(path) {
+  return cdnBase && isCdnPath(path) ? cdnBase + path : asset(path);
+}
 
 // 首帧后在后台把清单资源放进缓存；fetch 用默认 cache 模式，
 // 能直接复用浏览器 HTTP 缓存（刚下载过的资源不会重复走网络）。
-function warmCache() {
-  if (warmPromise) return warmPromise;
-  warmPromise = (async () => {
-    const cache = await caches.open(CACHE_NAME);
-    const queue = PRECACHE.slice();
-    const takeNext = () => queue.shift();
-    const worker = async () => {
-      while (true) {
-        const path = takeNext();
-        if (path === undefined) return;
-        const url = asset(path);
+async function runWarm() {
+  const cache = await caches.open(CACHE_NAME);
+  // 分流后旧缓存里还存在同源的 main.dart.js / canvaskit / assets，已不再被请求，
+  // 删掉省出浏览器缓存配额（保留 index/bootstrap/decrypt_worker 等同源文件）
+  if (cdnBase) {
+    try {
+      const keys = await cache.keys();
+      for (const req of keys) {
         try {
-          if (await cache.match(url, { ignoreSearch: true })) continue;
-          const res = await fetch(url);
-          if (res && res.ok && res.type === 'basic') {
-            await cache.put(new Request(url), res);
-          }
+          const u = new URL(req.url);
+          if (u.origin !== self.location.origin) continue;
+          const rel = relPath(u);
+          if (rel && isCdnPath(rel)) await cache.delete(req);
         } catch (e) {
-          // 单个资源缺失或断网都忽略，按需回源失败即可
+          // 单条清理失败忽略
         }
       }
-    };
-    // 3 路并发：比串行快，又不会像 30 路并发那样打满移动端连接
-    await Promise.all([worker(), worker(), worker()]);
-  })().catch(() => {});
-  return warmPromise;
+    } catch (e) {
+      // 枚举失败忽略
+    }
+  }
+  const queue = PRECACHE.slice();
+  const takeNext = () => queue.shift();
+  const worker = async () => {
+    while (true) {
+      const path = takeNext();
+      if (path === undefined) return;
+      const url = warmUrl(path);
+      const cacheKey = cdnBase && isCdnPath(path) ? cdnCacheKey(path) : url;
+      try {
+        if (await cache.match(cacheKey, { ignoreSearch: true })) continue;
+        const res = await fetch(url);
+        if (res && res.ok && (res.type === 'basic' || res.type === 'cors')) {
+          await cache.put(new Request(cacheKey), res);
+        }
+      } catch (e) {
+        // 单个资源缺失或断网都忽略，按需回源失败即可
+      }
+    }
+  };
+  // 3 路并发：比串行快，又不会像 30 路并发那样打满移动端连接
+  await Promise.all([worker(), worker(), worker()]);
+}
+
+function warmCache() {
+  return (async () => {
+    await loadCdnBase();
+    const key = cdnBase || 'local';
+    if (warmPromise && warmFor === key) return warmPromise;
+    warmFor = key;
+    warmPromise = runWarm().catch(() => {});
+    return warmPromise;
+  })();
 }
 
 self.addEventListener('fetch', (event) => {
@@ -311,16 +453,21 @@ self.addEventListener('fetch', (event) => {
   if (request.method !== 'GET') return;
 
   const url = new URL(request.url);
-  if (url.origin !== self.location.origin) return;
+  const sameOrigin = url.origin === self.location.origin;
+  const cdnRel = sameOrigin ? null : cdnRelPath(url);
+  if (!sameOrigin && cdnRel === null) return;
   // 安装包按需下载，绝不进离线缓存（否则白白吃掉 34MB 配额）
-  if (url.pathname.indexOf('/downloads/') !== -1) return;
+  if (sameOrigin && url.pathname.indexOf('/downloads/') !== -1) return;
 
-  const rel = relPath(url);
+  const rel = sameOrigin ? relPath(url) : cdnRel;
+  const isCdn = !sameOrigin;
 
   event.respondWith((async () => {
     // version.json 永不进缓存：它是判断「线上有没有新版本」的唯一依据，
-    // 一旦被缓存就再也看不出新旧了。
+    // 一旦被缓存就再也看不出新旧了。CDN 上的 version.json 只被启动探测用，
+    // 失败必须如实抛错（不能伪造 {}），否则探测会误判节点可用。
     if (rel === 'version.json') {
+      if (isCdn) return fetch(request, { cache: 'no-store' });
       try {
         return await fetch(request, { cache: 'no-store' });
       } catch (e) {
@@ -338,19 +485,27 @@ self.addEventListener('fetch', (event) => {
         rel.endsWith('.part.js');
     if (isNavigation(request) ||
         (rel !== null && (STALE_WHILE_REVALIDATE.has(rel) || isDeferredPart))) {
-      return staleWhileRevalidate(event, request, cache, rel);
+      return staleWhileRevalidate(event, request, cache, rel, isCdn);
     }
-    return cacheFirst(event, request, cache, rel);
+    return cacheFirst(event, request, cache, rel, isCdn);
   })());
 });
 
 // 页面可查询「离线资源是否就绪」（预留给低调的状态标记，不弹窗打扰）
 self.addEventListener('message', (event) => {
-  if (event.data === 'DECRYPT_WARM_CACHE') {
+  const data = event.data;
+  if (data && typeof data === 'object' && data.type === 'DECRYPT_WARM_CACHE') {
+    event.waitUntil((async () => {
+      if (data.cdnBase) await applyCdnBase(data.cdnBase);
+      await warmCache();
+    })());
+    return;
+  }
+  if (data === 'DECRYPT_WARM_CACHE') {
     event.waitUntil(warmCache());
     return;
   }
-  if (event.data !== 'DECRYPT_OFFLINE_READY') return;
+  if (data !== 'DECRYPT_OFFLINE_READY') return;
   event.waitUntil(caches.open(CACHE_NAME)
     .then((cache) => cache.keys())
     .then((keys) => {
