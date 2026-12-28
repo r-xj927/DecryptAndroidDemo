@@ -226,15 +226,18 @@ self.addEventListener('install', (event) => {
   }
   event.waitUntil((async () => {
     const cache = await caches.open(CACHE_NAME);
-    // 逐个 add：部署脚本剪枝后个别文件可能不存在，任一 404 不能拖垮整批
-    await Promise.all(PRECACHE.map(async (path) => {
+    // 逐个 add：部署脚本剪枝后个别文件可能不存在，任一 404 不能拖垮整批。
+    // 不再强制 cache:'reload'：这些资源首屏刚下载过，直接复用 HTTP 缓存，
+    // 避免首次访问把 main.dart.js / CanvasKit wasm / 字库重复下载一遍
+    //（移动网络下会明显拖慢首屏）；入口文件本身走 networkFirst，不会读旧缓存。
+    // 串行写入也减少 iOS Safari 一次性并发 30 个请求的内存/连接压力。
+    for (const path of PRECACHE) {
       try {
-        // cache: 'reload' 绕过 HTTP 缓存，确保装进来的是线上最新版本
-        await cache.add(new Request(asset(path), { cache: 'reload' }));
+        await cache.add(asset(path));
       } catch (e) {
         // 资源缺失或网络中断都忽略，离线时按需回源失败即可
       }
-    }));
+    }
     await self.skipWaiting();
   })());
 });

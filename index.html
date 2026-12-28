@@ -84,6 +84,7 @@
 
     body.theme-dark .title { color: #E6EAF2; }
     body.theme-dark .subtitle { color: #9AA6BC; }
+    body.theme-dark .boot-detail { color: #9AA6BC; }
     body.theme-dark .bar { background: rgba(99, 102, 241, .22); }
     body.theme-dark .aurora { display: none; }
 
@@ -273,6 +274,36 @@
       100% { transform: translateX(180%); }
     }
 
+    /* 加载过久时的重试按钮与错误摘要 */
+    .retry {
+      margin-top: 4px;
+      padding: 8px 22px;
+      border: none;
+      border-radius: 999px;
+      background: linear-gradient(135deg, #6366F1 0%, #8B5CF6 100%);
+      color: #FFFFFF;
+      font-family: inherit;
+      font-size: 13px;
+      font-weight: 600;
+      letter-spacing: .3px;
+      cursor: pointer;
+      box-shadow: 0 8px 18px rgba(99, 102, 241, .28);
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    .retry:active { transform: scale(.97); }
+
+    .boot-detail {
+      max-width: 250px;
+      font-size: 11px;
+      line-height: 1.45;
+      color: #94A3B8;
+      text-align: center;
+      word-break: break-all;
+    }
+
+    .retry[hidden], .boot-detail[hidden] { display: none; }
+
     @media (prefers-reduced-motion: reduce) {
       .aurora span, .mark, .subtitle, .bar::after, .panel {
         animation: none !important;
@@ -301,20 +332,49 @@
         </svg>
       </div>
       <div class="title">极光百宝箱</div>
-      <div class="subtitle">正在准备工具箱…</div>
+      <div class="subtitle" id="boot-status">正在准备工具箱…</div>
       <div class="bar"></div>
+      <button class="retry" id="boot-retry" type="button" hidden>重新加载</button>
+      <div class="boot-detail" id="boot-detail" hidden></div>
     </div>
   </div>
 
-  <script src="flutter_bootstrap.js" async></script>
   <script>
     (function () {
       var removed = false;
+      var booted = false;
       var THEME_KEY = 'decrypt_theme_v1';
+      var statusEl = document.getElementById('boot-status');
+      var retryEl = document.getElementById('boot-retry');
+      var detailEl = document.getElementById('boot-detail');
+      var slowTimer = null;
+      var failTimer = null;
+
+      function setStatus(text) {
+        if (statusEl) statusEl.textContent = text;
+      }
+
+      // 首帧始终没出来时不要悄悄移除加载层：把错误或慢网状态留在屏幕上，
+      // 否则弱网下会只剩一张空背景，看起来像「打不开」。
+      function showFailure(message) {
+        if (booted || removed) return;
+        setStatus('页面加载失败，请检查网络后重试');
+        if (detailEl) {
+          var text = message ? String(message) : '';
+          if (text) {
+            detailEl.textContent = text.slice(0, 240);
+            detailEl.hidden = false;
+          }
+        }
+        if (retryEl) retryEl.hidden = false;
+      }
 
       function dismiss() {
         if (removed) return;
+        booted = true;
         removed = true;
+        if (slowTimer) window.clearTimeout(slowTimer);
+        if (failTimer) window.clearTimeout(failTimer);
         var el = document.getElementById('loading');
         if (!el) return;
         el.classList.add('fade');
@@ -352,11 +412,48 @@
         }
       })();
 
+      // 提前挂错误监听：脚本/资源加载失败或启动期未捕获异常时给出可操作提示。
+      window.addEventListener('error', function (event) {
+        if (booted || removed) return;
+        var target = event.target;
+        if (target && target !== window &&
+            (target.tagName === 'SCRIPT' || target.tagName === 'LINK')) {
+          var url = target.src || target.href || '';
+          showFailure('资源加载失败：' + url.split('/').pop());
+        } else if (event.message) {
+          showFailure(event.message);
+        }
+      }, true);
+
+      window.addEventListener('unhandledrejection', function (event) {
+        if (booted || removed) return;
+        var reason = event.reason;
+        var text = reason && (reason.message || reason) || '未知错误';
+        showFailure(text);
+      });
+
+      // 弱网/移动端首次要下载 main.dart.js 与 CanvasKit wasm，可能超过 15 秒；
+      // 这时继续保留加载层并提示，而不是像以前那样到点直接移除变白屏。
+      slowTimer = window.setTimeout(function () {
+        if (!booted && !removed) setStatus('网络较慢，仍在努力加载…');
+      }, 12000);
+      failTimer = window.setTimeout(function () {
+        if (!booted && !removed) {
+          setStatus('加载时间较长，请检查网络连接');
+          if (retryEl) retryEl.hidden = false;
+        }
+      }, 45000);
+
+      if (retryEl) {
+        retryEl.addEventListener('click', function () {
+          window.location.reload();
+        });
+      }
+
       // Flutter 首帧渲染完成后淡出加载层，与应用界面无缝衔接
       window.addEventListener('flutter-first-frame', dismiss);
-      // 兜底：若事件未触发，15 秒后移除，避免加载层长期滞留
-      window.setTimeout(dismiss, 15000);
     })();
   </script>
+  <script src="flutter_bootstrap.js" async></script>
 </body>
 </html>
