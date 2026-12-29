@@ -81,7 +81,7 @@ GitHub Pages 约 1 分钟内生效。
 
 ## 技术栈
 
-- Flutter 3.50.0 / Dart 3.14.0，当前版本 v3.6.7
+- Flutter 3.50.0 / Dart 3.14.0，当前版本 v3.6.8
 - 渲染器 CanvasKit（Skia 编译为 WebAssembly，自托管，全浏览器兼容）
 - 桌面客户端：Windows 用 Inno Setup 打包，macOS 发 DMG
 
@@ -128,9 +128,12 @@ GitHub Pages 走海外 Fastly 节点，国内直连常被限速到几十 KB/s（
 
 - SW 安装阶段不做网络预缓存（立即 `skipWaiting` + `clients.claim`），
   首帧后在后台并发预热缓存（`DECRYPT_WARM_CACHE`，默认走 HTTP 缓存，不抢首屏带宽）
-- 入口/同代文件（`index.html`、`flutter_bootstrap.js`、`main.dart.js*`、CanvasKit 等）
+- 入口/同代文件（`index.html`、`flutter_bootstrap.js`、`main.dart.js`、CanvasKit 等）
   走 **stale-while-revalidate**：刷新秒开缓存，后台校验更新，下次刷新生效；
   避免弱网下「网络优先 + 超时回落」每次都白等数秒
+- dart2js 延迟分包（`main.dart.js_*.part.js`）**不进预热清单**：默认关闭工具箱与
+  剪贴板模块，未开启时不下载 1.8MB 工具箱分包；按需 `loadLibrary()` 触发首次请求后
+  同样走 stale-while-revalidate 写缓存并随版本校验，离线仍可用
 - 其余静态资源缓存优先 + 后台更新；新版 SW 接管时把旧缓存迁移进新缓存，
   升级后首次刷新也不用整套重下
 - 缓存版本取自构建注入的 `serviceWorkerVersion`，每次 build 自动失效旧缓存

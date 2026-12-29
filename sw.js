@@ -95,15 +95,10 @@ const PRECACHE = [
   'flutter_bootstrap.js',
   'flutter.js',
   'main.dart.js',
-  // dart2js 延迟分包（工具箱 / 设置 / 剪贴板）：首帧后顺带预热，
-  // 之后打开工具箱不再等 1.8MB 的分包；个别分包不存在时 fetch 失败直接忽略。
-  'main.dart.js_1.part.js',
-  'main.dart.js_2.part.js',
-  'main.dart.js_3.part.js',
-  'main.dart.js_4.part.js',
-  'main.dart.js_5.part.js',
-  'main.dart.js_6.part.js',
-  'main.dart.js_7.part.js',
+  // dart2js 延迟分包（设置 / 工具箱 / 剪贴板）不在此预热：
+  // 默认只启用解密主链路，工具箱等模块未开启时绝不下载 1.8MB 分包。
+  // 模块按需开启后由 loadLibrary() 触发首次请求，再经 staleWhileRevalidate 写缓存，
+  // 之后离线可用；发布新版时也会后台校验更新，保证与 main.dart.js 同代。
   'manifest.json',
   'favicon.png',
   'decrypt_worker.js',
