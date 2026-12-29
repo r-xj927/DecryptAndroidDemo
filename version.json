@@ -1,21 +1,8 @@
 {
-  "version": "3.6.7",
-  "publishedAt": "2026-12-27",
-  "notes": "Release v3.6.7",
-  "downloads": {
-    "windows": {
-      "url": "https://github.com/r-xj927/DecryptAndroidDemo/releases/download/v3.6.7/DecryptLog.exe",
-      "sha256": "73437ac4608850619fcd9a8ca9cf3659ae2512894e73ecc49668a0cb54b0576e",
-      "size": 26113942
-    },
-    "macos": {
-      "url": "https://github.com/r-xj927/DecryptAndroidDemo/releases/download/v3.6.7/DecryptLog.dmg",
-      "sha256": "8b60995f0f9a4668b4584e928bb607b106bd1a3603a7c1c722b4d2044349ba77",
-      "size": 57706178
-    }
-  },
-  "downloadUrl": "https://github.com/r-xj927/DecryptAndroidDemo/releases/download/v3.6.7/DecryptLog.exe",
-  "sha256": "73437ac4608850619fcd9a8ca9cf3659ae2512894e73ecc49668a0cb54b0576e",
+  "version": "3.6.8",
+  "publishedAt": "2026-12-29",
+  "notes": "Release 3.6.8",
+  "downloads": {},
   "patches": {
     "windows": {
       "3.6.6": {
