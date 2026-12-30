@@ -10,7 +10,7 @@
 //   任何资源，装了 PWA 断网也打不开，本来也不该用。
 //
 // 注意 1：同 scope 只能有一个 Service Worker，index.html 里不要再 register。
-// 注意 2："4151372413" /* Flutter's service worker is deprecated and will be removed in a future Flutter release. */ 替换结果是「带引号的字符串 + 行尾注释」，
+// 注意 2："1128224864" /* Flutter's service worker is deprecated and will be removed in a future Flutter release. */ 替换结果是「带引号的字符串 + 行尾注释」，
 //          只能当表达式使用，不能嵌进字符串字面量里（会生成非法 JS）。
 // 注意 3：flutter run -d chrome 跑的是 DDC 模块，走的不是 main.dart.js，
 //          预缓存清单会全部 404 且拦截会干扰热重载，因此 dev server 不注册 SW。
@@ -57,7 +57,7 @@ if (!window._flutter) {
 _flutter.buildConfig = {"engineRevision":"371f77202a73e8dff57a8b3bff75bca55c090aee","wasmHashes":{"chromium/canvaskit.wasm":"e269e717aad848981ed07db8573b4f7923ccd557d2e696f2944f541f4ff3df9f","webparagraph/canvaskit.wasm":"01f0337c620a2afe20b92578ab5ec8db8e5bb6eccdef751d30bac9d1d683988e","skwasm.wasm":"8cc8a3a92f5b3b82d3981b068f883cb76fc97b2fe50c0eb12b43515200460841","skwasm_heavy.wasm":"0827476759917a5c67cb54fdb7c625bba341fccfe7508258dfdce78f18ea905e","wimp.wasm":"f2850c8522fd07ea4406f698f85488aa6b0541cbf9a25e853a241e78ab8c8d1e","canvaskit.wasm":"f3c2ff164f324217ebe1d84900110e425c0195fc63f34e8b58de842a047e0c1c"},"builds":[{"compileTarget":"dart2js","renderer":"canvaskit","mainJsPath":"main.dart.js"},{}],"useLocalCanvasKit":true};
 
 (function () {
-  const swVersion = "4151372413" /* Flutter's service worker is deprecated and will be removed in a future Flutter release. */;
+  const swVersion = "1128224864" /* Flutter's service worker is deprecated and will be removed in a future Flutter release. */;
   const isDev = /^(localhost|127\.0\.0\.1|\[::1\])$/.test(location.hostname);
   // ── 大文件分流到 jsDelivr（GitHub Pages 国内直连被限速到几十 KB/s）──────────
   // 入口页（index.html / flutter_bootstrap.js，合计约 20KB）仍留在本站，
@@ -97,12 +97,22 @@ _flutter.buildConfig = {"engineRevision":"371f77202a73e8dff57a8b3bff75bca55c090a
     // 5 秒内没有任何「同代」节点通过校验就退回本站，不让探测拖慢启动
     const timer = setTimeout(() => finish(null), 5000);
     for (const base of CDN_BASES) {
-      const probeUrl = new URL('main.dart.js?probe=' + Date.now(), base).toString();
-      fetch(probeUrl, { method: 'HEAD', mode: 'cors', cache: 'no-store' })
-        .then((res) => {
-          if (!res.ok) return null;
+      const stamp = Date.now();
+      const mainUrl = new URL('main.dart.js?probe=' + stamp, base).toString();
+      const partUrl = new URL('main.dart.js_1.part.js?probe=' + stamp, base).toString();
+      const head = (url) => fetch(url, {
+        method: 'HEAD',
+        mode: 'cors',
+        credentials: 'omit',
+        cache: 'no-store',
+      });
+      // 主包同代 + 延迟分包可读，两者都通过才选这个节点：
+      // 实测 originfastly 主包已同步，但分包却返回 403 / TLS 失败。
+      Promise.all([head(mainUrl), head(partUrl)])
+        .then(([mainRes, partRes]) => {
+          if (!mainRes.ok || !partRes.ok) return null;
           if (EXPECTED_MAIN_JS_SIZE == null) return base;
-          return etagSize(res.headers.get('etag')) === EXPECTED_MAIN_JS_SIZE ? base : null;
+          return etagSize(mainRes.headers.get('etag')) === EXPECTED_MAIN_JS_SIZE ? base : null;
         })
         .then((ok) => { if (ok) finish(ok); })
         .catch(() => {});

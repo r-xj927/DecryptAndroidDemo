@@ -338,12 +338,15 @@ async function fetchNetworkFirst(event, request, cache, rel, isCdn) {
     return null;
   };
 
-  // main.dart.js 用 cors 模式拉，便于 store() 读 ETag 校验同代；
-  // jsDelivr 与本站都带 Access-Control-Allow-Origin: *，不影响 <script> 执行。
-  const mode = rel === 'main.dart.js' ? 'cors' : request.mode;
+  // CDN 统一用 cors + omit：jsDelivr 只返回 Access-Control-Allow-Origin: *，
+  // 若沿用页面 <script>/import() 请求的 credentials: 'include'，浏览器会因
+  // CORS 规则直接拒绝响应；用 omit 既消除该报错，又能读到状态码与 ETag，
+  // CDN 403/旧包时可靠回落本站。
+  const mode = isCdn ? 'cors' : request.mode;
+  const credentials = mode === 'cors' ? 'omit' : request.credentials;
   const busted = new URL(request.url);
   busted.searchParams.set('v', VERSION);
-  let res = await tryFetch(busted.toString(), mode, request.credentials);
+  let res = await tryFetch(busted.toString(), mode, credentials);
   // CDN 若在这一刻吐出旧代主包，直接丢弃并回落本站，绝不交给页面执行。
   if (rel === 'main.dart.js' && EXPECTED_MAIN_JS_SIZE != null && res &&
       res.type === 'cors' && res.url &&
@@ -353,7 +356,7 @@ async function fetchNetworkFirst(event, request, cache, rel, isCdn) {
   if (!res && isCdn && rel) {
     const fallback = new URL(asset(rel));
     fallback.searchParams.set('v', VERSION);
-    res = await tryFetch(fallback.toString(), mode, request.credentials);
+    res = await tryFetch(fallback.toString(), mode, credentials);
   }
   if (res) {
     // 写缓存时用原始 request（不含 ?v=），续期同一份归一化缓存
