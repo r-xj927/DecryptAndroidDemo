@@ -1,21 +1,21 @@
 {
-  "version": "3.6.9",
+  "version": "3.6.10",
   "publishedAt": "2026-12-30",
-  "notes": "Release 3.6.9",
+  "notes": "Release 3.6.10",
   "downloads": {
     "windows": {
-      "url": "https://github.com/r-xj927/DecryptAndroidDemo/releases/download/v3.6.9/DecryptLog.exe",
-      "sha256": "63e1a303fd7f8486a2aa97d89ad490caca79e2e8ec6c510656c143aeebdaabbe",
-      "size": 25981069
+      "url": "https://github.com/r-xj927/DecryptAndroidDemo/releases/download/v3.6.10/DecryptLog.exe",
+      "sha256": "1fe21e7672553b30099f1982fa8d04f2491594a14e3909242c3440fe850bc8ac",
+      "size": 25986429
     },
     "macos": {
-      "url": "https://github.com/r-xj927/DecryptAndroidDemo/releases/download/v3.6.9/DecryptLog.dmg",
-      "sha256": "57233d3c0664f4747f591c9ebffdf43537001f118cda5fe371b4b1ccbf2a7882",
-      "size": 57692159
+      "url": "https://github.com/r-xj927/DecryptAndroidDemo/releases/download/v3.6.10/DecryptLog.dmg",
+      "sha256": "3bffa29e5f1b5838b00fde4865c49e390bdb49dc1ec2fdabdd4aa269bbec3df9",
+      "size": 57687028
     }
   },
-  "downloadUrl": "https://github.com/r-xj927/DecryptAndroidDemo/releases/download/v3.6.9/DecryptLog.exe",
-  "sha256": "63e1a303fd7f8486a2aa97d89ad490caca79e2e8ec6c510656c143aeebdaabbe",
+  "downloadUrl": "https://github.com/r-xj927/DecryptAndroidDemo/releases/download/v3.6.10/DecryptLog.exe",
+  "sha256": "1fe21e7672553b30099f1982fa8d04f2491594a14e3909242c3440fe850bc8ac",
   "patches": {
     "windows": {
       "3.6.6": {
@@ -24,9 +24,9 @@
         "size": 7082939
       },
       "3.6.7": {
-        "url": "https://github.com/r-xj927/DecryptAndroidDemo/releases/download/v3.6.9/DecryptLog-3.6.7-to-3.6.9.exe",
-        "sha256": "0235dadcd387a062cea7b47b338860fe21ba4c1c381d03fc0a883c7b0b25c87c",
-        "size": 10502279
+        "url": "https://github.com/r-xj927/DecryptAndroidDemo/releases/download/v3.6.10/DecryptLog-3.6.7-to-3.6.10.exe",
+        "sha256": "04bf63a3632e3656862510b7b0504c9a574634e915f282ea2f823bdad94e45e1",
+        "size": 10503863
       }
     }
   }
