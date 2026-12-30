@@ -208,11 +208,31 @@ function lookup(cache, request, rel, isCdn) {
   return cache.match(key, { ignoreSearch: true });
 }
 
+// 本站 main.dart.js 的真实字节数，由 deploy-web.yml 在构建后注入。
+// 未注入时为 null，跳过 CDN 同代校验。
+const EXPECTED_MAIN_JS_SIZE = 3303793; // __EXPECTED_MAIN_JS_SIZE__
+
+// jsDelivr ETag 形如 W/"326630-118e7b23c7e59220"，前一段为文件字节数的十六进制。
+const etagSize = (etag) => {
+  if (!etag) return null;
+  const m = /"([0-9a-f]+)-[0-9a-f]+"/i.exec(etag);
+  return m ? parseInt(m[1], 16) : null;
+};
+
 function store(event, cache, request, response, rel, isCdn) {
   if (!response || response.type === 'error') return;
   if (isCdn) {
     // CDN 响应：CORS 可读（type=cors, ok）或跨域脚本的 opaque（status=0）
     if (response.type !== 'opaque' && !response.ok) return;
+    // 绝不把旧代 main.dart.js 写进离线缓存：否则它会和新版延迟分包错位，
+    // 每次刷新都报「页面加载失败，请检查网络后重试」。
+    // 只校验可读的 CORS CDN 响应；opaque（no-cors）与本站回落不在此列。
+    if (rel === 'main.dart.js' && EXPECTED_MAIN_JS_SIZE != null &&
+        response.type === 'cors' && response.url &&
+        isCdnHost(new URL(response.url).hostname) &&
+        etagSize(response.headers.get('etag')) !== EXPECTED_MAIN_JS_SIZE) {
+      return;
+    }
   } else if (!response.ok || response.type !== 'basic') {
     return;
   }
@@ -294,13 +314,16 @@ async function cacheFirst(event, request, cache, rel, isCdn) {
   }
 }
 
-// 延迟分包（main.dart.js_*.part.js）必须与 main.dart.js 完全同代，否则
-// dart2js 的 loadLibrary() 抛错，页面只剩「页面加载失败，请检查网络后重试」。
-// 文件名不带内容哈希，jsDelivr 节点（尤其 testingcf）可能缓存旧版，purge 也不一定
-// 同步到所有子域。所以这里：
+// 延迟分包（main.dart.js_*.part.js）与 CDN 上的 main.dart.js 必须与
+// 本站入口完全同代，否则 dart2js loadLibrary() 抛错，页面只剩
+// 「页面加载失败，请检查网络后重试」。文件名不带内容哈希，jsDelivr 各子域
+// 的 purge 并不同步（实测 testingcf/gcore 仍缓存旧版 main.dart.js），所以：
 //   1) 用构建版本号 ?v=VERSION 做 cache-busting，绕过 CDN 旧缓存；
-//   2) 网络优先，成功才写归一化缓存；断网/失败再回落缓存，保证离线可用。
-async function fetchDeferredPart(event, request, cache, rel, isCdn) {
+//   2) 网络优先，成功才写归一化缓存；CDN 失败立即回落本站同路径；
+//   3) 断网/全失败再回落缓存，保证离线可用。
+const NETWORK_FIRST_CDN = new Set(['main.dart.js']);
+
+async function fetchNetworkFirst(event, request, cache, rel, isCdn) {
   const tryFetch = async (url, mode, credentials) => {
     try {
       const res = await fetch(new Request(url, {
@@ -315,13 +338,22 @@ async function fetchDeferredPart(event, request, cache, rel, isCdn) {
     return null;
   };
 
+  // main.dart.js 用 cors 模式拉，便于 store() 读 ETag 校验同代；
+  // jsDelivr 与本站都带 Access-Control-Allow-Origin: *，不影响 <script> 执行。
+  const mode = rel === 'main.dart.js' ? 'cors' : request.mode;
   const busted = new URL(request.url);
   busted.searchParams.set('v', VERSION);
-  let res = await tryFetch(busted.toString(), request.mode, request.credentials);
+  let res = await tryFetch(busted.toString(), mode, request.credentials);
+  // CDN 若在这一刻吐出旧代主包，直接丢弃并回落本站，绝不交给页面执行。
+  if (rel === 'main.dart.js' && EXPECTED_MAIN_JS_SIZE != null && res &&
+      res.type === 'cors' && res.url &&
+      etagSize(res.headers.get('etag')) !== EXPECTED_MAIN_JS_SIZE) {
+    res = null;
+  }
   if (!res && isCdn && rel) {
     const fallback = new URL(asset(rel));
     fallback.searchParams.set('v', VERSION);
-    res = await tryFetch(fallback.toString(), request.mode, request.credentials);
+    res = await tryFetch(fallback.toString(), mode, request.credentials);
   }
   if (res) {
     // 写缓存时用原始 request（不含 ?v=），续期同一份归一化缓存
@@ -514,13 +546,14 @@ self.addEventListener('fetch', (event) => {
     }
 
     const cache = await caches.open(CACHE_NAME);
-    // 延迟分包（main.dart.js_1.part.js 等）由 dart2js 生成、文件名不带内容哈希，
-    // 必须与新版 main.dart.js 同代，走带版本号的「网络优先 + 缓存兜底」。
+    // 延迟分包（main.dart.js_1.part.js 等）与 CDN 主包必须同代，走带版本号的
+    // 「网络优先 + 本站回落 + 缓存兜底」；CDN 主包也走同一条链路，避免旧包
+    // 被缓存优先返回、与新版分包错位。
     const isDeferredPart = rel !== null &&
         rel.startsWith('main.dart.js_') &&
         rel.endsWith('.part.js');
-    if (isDeferredPart) {
-      return fetchDeferredPart(event, request, cache, rel, isCdn);
+    if (isDeferredPart || (isCdn && rel !== null && NETWORK_FIRST_CDN.has(rel))) {
+      return fetchNetworkFirst(event, request, cache, rel, isCdn);
     }
     if (isNavigation(request) ||
         (rel !== null && STALE_WHILE_REVALIDATE.has(rel))) {

@@ -412,6 +412,17 @@
         }
       })();
 
+      // 只有关键启动资源失败才判定「页面加载失败」；favicon / manifest / 字体等
+      // 非关键资源失败不应把已能正常启动的首屏替换成错误页。
+      var CRITICAL_ASSETS = [
+        'main.dart.js', 'flutter_bootstrap.js', 'flutter.js',
+        'canvaskit.js', 'canvaskit.wasm', 'decrypt_worker.js'
+      ];
+      function isCriticalAsset(url) {
+        var name = String(url || '').split('/').pop().split('?')[0];
+        return CRITICAL_ASSETS.indexOf(name) !== -1;
+      }
+
       // 提前挂错误监听：脚本/资源加载失败或启动期未捕获异常时给出可操作提示。
       window.addEventListener('error', function (event) {
         if (booted || removed) return;
@@ -419,7 +430,9 @@
         if (target && target !== window &&
             (target.tagName === 'SCRIPT' || target.tagName === 'LINK')) {
           var url = target.src || target.href || '';
-          showFailure('资源加载失败：' + url.split('/').pop());
+          if (isCriticalAsset(url)) {
+            showFailure('资源加载失败：' + url.split('/').pop().split('?')[0]);
+          }
         } else if (event.message) {
           showFailure(event.message);
         }
@@ -446,7 +459,18 @@
 
       if (retryEl) {
         retryEl.addEventListener('click', function () {
-          window.location.reload();
+          // 离线缓存里若存着旧代入口/分包，单纯 reload 会继续命中坏缓存；
+          // 主动清掉本应用缓存后再刷新。
+          var done = function () { window.location.reload(); };
+          if ('caches' in window) {
+            window.caches.keys().then(function (keys) {
+              return Promise.all(keys.filter(function (k) {
+                return k.indexOf('decrypt-offline-') === 0 || k === 'decrypt-meta';
+              }).map(function (k) { return window.caches.delete(k); }));
+            }).catch(function () {}).then(done);
+          } else {
+            done();
+          }
         });
       }
 

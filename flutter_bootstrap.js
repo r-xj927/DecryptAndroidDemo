@@ -10,7 +10,7 @@
 //   任何资源，装了 PWA 断网也打不开，本来也不该用。
 //
 // 注意 1：同 scope 只能有一个 Service Worker，index.html 里不要再 register。
-// 注意 2："1341956769" /* Flutter's service worker is deprecated and will be removed in a future Flutter release. */ 替换结果是「带引号的字符串 + 行尾注释」，
+// 注意 2："4151372413" /* Flutter's service worker is deprecated and will be removed in a future Flutter release. */ 替换结果是「带引号的字符串 + 行尾注释」，
 //          只能当表达式使用，不能嵌进字符串字面量里（会生成非法 JS）。
 // 注意 3：flutter run -d chrome 跑的是 DDC 模块，走的不是 main.dart.js，
 //          预缓存清单会全部 404 且拦截会干扰热重载，因此 dev server 不注册 SW。
@@ -57,7 +57,7 @@ if (!window._flutter) {
 _flutter.buildConfig = {"engineRevision":"371f77202a73e8dff57a8b3bff75bca55c090aee","wasmHashes":{"chromium/canvaskit.wasm":"e269e717aad848981ed07db8573b4f7923ccd557d2e696f2944f541f4ff3df9f","webparagraph/canvaskit.wasm":"01f0337c620a2afe20b92578ab5ec8db8e5bb6eccdef751d30bac9d1d683988e","skwasm.wasm":"8cc8a3a92f5b3b82d3981b068f883cb76fc97b2fe50c0eb12b43515200460841","skwasm_heavy.wasm":"0827476759917a5c67cb54fdb7c625bba341fccfe7508258dfdce78f18ea905e","wimp.wasm":"f2850c8522fd07ea4406f698f85488aa6b0541cbf9a25e853a241e78ab8c8d1e","canvaskit.wasm":"f3c2ff164f324217ebe1d84900110e425c0195fc63f34e8b58de842a047e0c1c"},"builds":[{"compileTarget":"dart2js","renderer":"canvaskit","mainJsPath":"main.dart.js"},{}],"useLocalCanvasKit":true};
 
 (function () {
-  const swVersion = "1341956769" /* Flutter's service worker is deprecated and will be removed in a future Flutter release. */;
+  const swVersion = "4151372413" /* Flutter's service worker is deprecated and will be removed in a future Flutter release. */;
   const isDev = /^(localhost|127\.0\.0\.1|\[::1\])$/.test(location.hostname);
   // ── 大文件分流到 jsDelivr（GitHub Pages 国内直连被限速到几十 KB/s）──────────
   // 入口页（index.html / flutter_bootstrap.js，合计约 20KB）仍留在本站，
@@ -72,25 +72,39 @@ _flutter.buildConfig = {"engineRevision":"371f77202a73e8dff57a8b3bff75bca55c090a
     'https://fastly.jsdelivr.net/gh/r-xj927/DecryptAndroidDemo@master/',
     'https://originfastly.jsdelivr.net/gh/r-xj927/DecryptAndroidDemo@master/'
   ];
+  // 本站 main.dart.js 的真实字节数，由 deploy-web.yml 在构建后注入。
+  // 未注入（本地开发）时为 null，跳过同代校验。
+  const EXPECTED_MAIN_JS_SIZE = 3303793; // __EXPECTED_MAIN_JS_SIZE__
+
+  // jsDelivr 的 ETag 形如 W/"326630-118e7b23c7e59220"，前一段是文件字节数的十六进制；
+  // 用它判断 CDN 上的 main.dart.js 是否与本站当次构建同代（jsDelivr 的
+  // purge 经常只同步部分子域，version.json 返回 200 并不代表主包已更新）。
+  const etagSize = (etag) => {
+    if (!etag) return null;
+    const m = /"([0-9a-f]+)-[0-9a-f]+"/i.exec(etag);
+    return m ? parseInt(m[1], 16) : null;
+  };
+
   let pickedCdnBase = null;
   const probeCdn = () => new Promise((resolve) => {
     let settled = false;
     const finish = (base) => {
       if (settled) return;
       settled = true;
+      clearTimeout(timer);
       resolve(base);
     };
-    // 4 秒内没有任何节点响应就退回本站，不让探测拖慢启动
-    const timer = setTimeout(() => finish(null), 4000);
+    // 5 秒内没有任何「同代」节点通过校验就退回本站，不让探测拖慢启动
+    const timer = setTimeout(() => finish(null), 5000);
     for (const base of CDN_BASES) {
-      const probeUrl = new URL('version.json?probe=' + Date.now(), base).toString();
-      fetch(probeUrl, { mode: 'cors', cache: 'no-store' })
+      const probeUrl = new URL('main.dart.js?probe=' + Date.now(), base).toString();
+      fetch(probeUrl, { method: 'HEAD', mode: 'cors', cache: 'no-store' })
         .then((res) => {
-          if (res.ok) {
-            clearTimeout(timer);
-            finish(base);
-          }
+          if (!res.ok) return null;
+          if (EXPECTED_MAIN_JS_SIZE == null) return base;
+          return etagSize(res.headers.get('etag')) === EXPECTED_MAIN_JS_SIZE ? base : null;
         })
+        .then((ok) => { if (ok) finish(ok); })
         .catch(() => {});
     }
   });
@@ -131,11 +145,17 @@ _flutter.buildConfig = {"engineRevision":"371f77202a73e8dff57a8b3bff75bca55c090a
   (async () => {
     let config = localConfig;
     if (!isDev) {
-      pickedCdnBase = navigator.onLine === false ? null : await probeCdn();
-      if (pickedCdnBase) {
-        saveCdn(pickedCdnBase);
-      } else {
+      if (navigator.onLine === false) {
+        // 真离线：沿用上次选中的节点，配合 SW 归一化缓存启动
         pickedCdnBase = loadStoredCdn();
+      } else {
+        pickedCdnBase = await probeCdn();
+        if (pickedCdnBase) {
+          saveCdn(pickedCdnBase);
+        }
+        // 探测不到同代节点时不要用 loadStoredCdn() 兜底：上次记下的节点
+        // 可能仍缓存着旧版 main.dart.js，会和新版分包错位导致加载失败；
+        // 直接回本站（权威源，配合 SW 缓存仍可离线使用）。
       }
       if (pickedCdnBase) config = cdnConfig(pickedCdnBase);
     }
