@@ -294,6 +294,44 @@ async function cacheFirst(event, request, cache, rel, isCdn) {
   }
 }
 
+// 延迟分包（main.dart.js_*.part.js）必须与 main.dart.js 完全同代，否则
+// dart2js 的 loadLibrary() 抛错，页面只剩「页面加载失败，请检查网络后重试」。
+// 文件名不带内容哈希，jsDelivr 节点（尤其 testingcf）可能缓存旧版，purge 也不一定
+// 同步到所有子域。所以这里：
+//   1) 用构建版本号 ?v=VERSION 做 cache-busting，绕过 CDN 旧缓存；
+//   2) 网络优先，成功才写归一化缓存；断网/失败再回落缓存，保证离线可用。
+async function fetchDeferredPart(event, request, cache, rel, isCdn) {
+  const tryFetch = async (url, mode, credentials) => {
+    try {
+      const res = await fetch(new Request(url, {
+        mode: mode,
+        credentials: credentials,
+        cache: 'no-cache',
+      }));
+      if (res && (res.type === 'opaque' || res.ok)) return res;
+    } catch (e) {
+      // 继续回落
+    }
+    return null;
+  };
+
+  const busted = new URL(request.url);
+  busted.searchParams.set('v', VERSION);
+  let res = await tryFetch(busted.toString(), request.mode, request.credentials);
+  if (!res && isCdn && rel) {
+    const fallback = new URL(asset(rel));
+    fallback.searchParams.set('v', VERSION);
+    res = await tryFetch(fallback.toString(), request.mode, request.credentials);
+  }
+  if (res) {
+    // 写缓存时用原始 request（不含 ?v=），续期同一份归一化缓存
+    store(event, cache, request, res, rel, isCdn);
+    return res;
+  }
+  const cached = await lookup(cache, request, rel, isCdn);
+  return cached || offlineFallback(cache, request);
+}
+
 self.addEventListener('install', (event) => {
   // 不在 install 里串行下载 5MB 清单：页面关闭/切后台会中断安装，
   // 导致 SW 一直装不上、每次刷新都全量联网。立即装好接管，预热放后台。
@@ -316,6 +354,9 @@ async function migrateLegacyCaches(cache) {
       const entries = await old.keys();
       for (const req of entries) {
         try {
+          // 延迟分包不带内容哈希，旧版分包与新 main.dart.js 不兼容
+          //（dart2js loadLibrary 会直接抛错），绝不能从上一代缓存迁移。
+          if (/\.part\.js$/.test(req.url)) continue;
           if (await cache.match(req, { ignoreSearch: true })) continue;
           const res = await old.match(req, { ignoreSearch: true });
           if (res) await cache.put(req, res);
@@ -474,12 +515,15 @@ self.addEventListener('fetch', (event) => {
 
     const cache = await caches.open(CACHE_NAME);
     // 延迟分包（main.dart.js_1.part.js 等）由 dart2js 生成、文件名不带内容哈希，
-    // 发布更新后必须拿到与新版 main.dart.js 匹配的分包，同样后台校验更新。
+    // 必须与新版 main.dart.js 同代，走带版本号的「网络优先 + 缓存兜底」。
     const isDeferredPart = rel !== null &&
         rel.startsWith('main.dart.js_') &&
         rel.endsWith('.part.js');
+    if (isDeferredPart) {
+      return fetchDeferredPart(event, request, cache, rel, isCdn);
+    }
     if (isNavigation(request) ||
-        (rel !== null && (STALE_WHILE_REVALIDATE.has(rel) || isDeferredPart))) {
+        (rel !== null && STALE_WHILE_REVALIDATE.has(rel))) {
       return staleWhileRevalidate(event, request, cache, rel, isCdn);
     }
     return cacheFirst(event, request, cache, rel, isCdn);
