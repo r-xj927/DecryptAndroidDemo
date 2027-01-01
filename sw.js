@@ -65,6 +65,8 @@ const STALE_WHILE_REVALIDATE = new Set([
   'main.dart.js',
   'manifest.json',
   'decrypt_worker.js',
+  'decrypt_worker_legacy.js',
+  'decrypt_wasm.js',
   // 资源清单决定字体/图片的真实路径，和 main.dart.js 必须同代，
   // 否则会出现「新引擎 + 旧清单」的错位。
   'assets/AssetManifest.bin',
@@ -102,6 +104,9 @@ const PRECACHE = [
   'manifest.json',
   'favicon.png',
   'decrypt_worker.js',
+  'decrypt_worker_legacy.js',
+  'decrypt_wasm.js',
+  'wasm/decrypt_core.wasm',
   'fflate.min.js',
   'crypto-js.min.js',
   ...CANVASKIT_VARIANT,
@@ -210,7 +215,7 @@ function lookup(cache, request, rel, isCdn) {
 
 // 本站 main.dart.js 的真实字节数，由 deploy-web.yml 在构建后注入。
 // 未注入时为 null，跳过 CDN 同代校验。
-const EXPECTED_MAIN_JS_SIZE = 3303793; // __EXPECTED_MAIN_JS_SIZE__
+const EXPECTED_MAIN_JS_SIZE = 3310064; // __EXPECTED_MAIN_JS_SIZE__
 
 // jsDelivr ETag 形如 W/"326630-118e7b23c7e59220"，前一段为文件字节数的十六进制。
 const etagSize = (etag) => {
