@@ -1,21 +1,21 @@
 {
-  "version": "3.6.10",
-  "publishedAt": "2026-12-30",
-  "notes": "Release 3.6.10",
+  "version": "3.7.0",
+  "publishedAt": "2027-01-01",
+  "notes": "Release 3.7.0",
   "downloads": {
     "windows": {
-      "url": "https://github.com/r-xj927/DecryptAndroidDemo/releases/download/v3.6.10/DecryptLog.exe",
-      "sha256": "1fe21e7672553b30099f1982fa8d04f2491594a14e3909242c3440fe850bc8ac",
-      "size": 25986429
+      "url": "https://github.com/r-xj927/DecryptAndroidDemo/releases/download/v3.7.0/DecryptLog.exe",
+      "sha256": "6e520dd2fb061b22aa754eee4858c8a24d9dd39fc0de89c4269c0b6f4699948e",
+      "size": 26253710
     },
     "macos": {
-      "url": "https://github.com/r-xj927/DecryptAndroidDemo/releases/download/v3.6.10/DecryptLog.dmg",
-      "sha256": "3bffa29e5f1b5838b00fde4865c49e390bdb49dc1ec2fdabdd4aa269bbec3df9",
-      "size": 57687028
+      "url": "https://github.com/r-xj927/DecryptAndroidDemo/releases/download/v3.7.0/DecryptLog.dmg",
+      "sha256": "d2e36641ed2c28e85a9e4ccb88399a6452cca6c31da0fe8265c7c3f402adb821",
+      "size": 57959515
     }
   },
-  "downloadUrl": "https://github.com/r-xj927/DecryptAndroidDemo/releases/download/v3.6.10/DecryptLog.exe",
-  "sha256": "1fe21e7672553b30099f1982fa8d04f2491594a14e3909242c3440fe850bc8ac",
+  "downloadUrl": "https://github.com/r-xj927/DecryptAndroidDemo/releases/download/v3.7.0/DecryptLog.exe",
+  "sha256": "6e520dd2fb061b22aa754eee4858c8a24d9dd39fc0de89c4269c0b6f4699948e",
   "patches": {
     "windows": {
       "3.6.6": {
@@ -24,9 +24,9 @@
         "size": 7082939
       },
       "3.6.7": {
-        "url": "https://github.com/r-xj927/DecryptAndroidDemo/releases/download/v3.6.10/DecryptLog-3.6.7-to-3.6.10.exe",
-        "sha256": "04bf63a3632e3656862510b7b0504c9a574634e915f282ea2f823bdad94e45e1",
-        "size": 10503863
+        "url": "https://github.com/r-xj927/DecryptAndroidDemo/releases/download/v3.7.0/DecryptLog-3.6.7-to-3.7.0.exe",
+        "sha256": "b2f23d83a510a255e1aaee7571954a83d20ab986b2bdf005c6639368b45b5a54",
+        "size": 10772270
       }
     }
   }
